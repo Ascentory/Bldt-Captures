@@ -1,0 +1,3234 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>LuminaBooth Pro — Smart Photobooth System</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior: none;
+    }
+    .font-serif-luxury { font-family: 'Playfair Display', serif; }
+    .mirror-video { transform: scaleX(-1); }
+    /* Dynamic Viewport Height & Safe Area Insets untuk iPhone, iPad, Android & Laptop */
+    .h-screen-dynamic {
+      height: 100vh;
+      height: 100dvh;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      padding-left: env(safe-area-inset-left, 0px);
+      padding-right: env(safe-area-inset-right, 0px);
+    }
+    .safe-top-bar {
+      top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
+    }
+    .safe-bottom-bar {
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 0.85rem);
+    }
+    /* Animasi Flash Jepretan Kamera */
+    @keyframes flashAnim {
+      0% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+    .camera-flash { animation: flashAnim 0.45s ease-out forwards; }
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #f59e0b; }
+    /* Pengaturan Khusus Printer Kiosk (4R / Strip) */
+    @media print {
+      body * { visibility: hidden; }
+      #printArea, #printArea * { visibility: visible; }
+      #printArea {
+        position: fixed;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+        display: flex !important;
+        align-items: center;
+        justify-content: center;
+        background: white;
+      }
+      @page { margin: 0; size: 4in 6in; }
+    }
+  </style>
+  <style id="dynamicPrintStyle"></style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen select-none overflow-x-hidden">
+  <!-- AREA CETAK TERSEMBUNYI UNTUK PRINTER FOTO -->
+  <div id="printArea" class="hidden">
+    <img id="printableImage" src="" alt="Print Area" class="max-w-full max-h-full object-contain">
+  </div>
+  <!-- TOAST NOTIFICATION (Pengganti Alert) -->
+  <div id="toastContainer" class="fixed top-20 right-6 z-50 flex flex-col gap-2 pointer-events-none"></div>
+  <!-- MODAL QR CODE / BARCODE SCANNER UNTUK TAMU -->
+  <div id="qrModal" class="fixed inset-0 bg-black/80 backdrop-blur-md z-50 hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-amber-500/40 rounded-3xl max-w-md w-full p-6 text-center space-y-5 shadow-2xl relative">
+      <button onclick="closeQrModal()" class="absolute top-4 right-4 w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+      <div class="w-14 h-14 rounded-2xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center mx-auto text-2xl">
+        <i class="fa-solid fa-qrcode"></i>
+      </div>
+      <div>
+        <h3 class="text-xl font-bold text-white">Scan Barcode / QR Foto Anda</h3>
+        <p class="text-xs text-slate-400 mt-1">Arahkan kamera HP atau pemindai QR Anda ke kode di bawah ini untuk mengunduh softcopy foto resolusi penuh.</p>
+      </div>
+      <div class="bg-white p-4 rounded-2xl inline-block mx-auto shadow-inner">
+        <img id="modalQrImg" src="" alt="QR Code" class="w-48 h-48 object-contain mx-auto">
+        <div id="modalSessionCode" class="text-[11px] font-mono font-bold text-slate-800 mt-2 tracking-widest uppercase">SES-000000</div>
+      </div>
+      <div id="qrStatusText" class="text-xs text-emerald-400 font-semibold">
+        <i class="fa-solid fa-cloud-check mr-1"></i> Link Download Aktif & Siap Dipindai
+      </div>
+      <div class="flex gap-3 pt-2">
+        <button onclick="downloadPhotoToDevice()" class="flex-1 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs border border-slate-700">
+          <i class="fa-solid fa-download mr-1.5 text-amber-400"></i> Unduh Langsung
+        </button>
+        <button onclick="closeQrModal()" class="flex-1 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs">
+          Selesai
+        </button>
+      </div>
+    </div>
+  </div>
+  <!-- MODAL GALERI SEMUA HASIL FOTO -->
+  <div id="galleryModal" class="fixed inset-0 bg-black/85 backdrop-blur-lg z-50 hidden items-center justify-center p-3 sm:p-6">
+    <div class="bg-slate-900 border border-slate-700/80 rounded-3xl max-w-6xl w-full max-h-[90dvh] flex flex-col shadow-2xl overflow-hidden">
+      <!-- Header Galeri -->
+      <div class="px-5 py-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-slate-950/70">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-2xl bg-sky-500/20 border border-sky-500/40 text-sky-400 flex items-center justify-center text-lg">
+            <i class="fa-solid fa-images"></i>
+          </div>
+          <div>
+            <h3 class="text-base sm:text-lg font-extrabold text-white flex items-center gap-2">
+              <span>Galeri Semua Hasil Foto</span>
+              <span id="galleryTotalBadge" class="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30 font-bold">0 Foto</span>
+            </h3>
+            <p class="text-[11px] text-slate-400">Seluruh hasil foto tersimpan otomatis di aplikasi. Klik foto untuk cetak ulang, unduh, atau scan QR.</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="clearAllGalleryPhotos()" class="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-bold transition">
+            <i class="fa-solid fa-trash-can mr-1"></i> Bersihkan Galeri
+          </button>
+          <button onclick="closeGalleryModal()" class="w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+      </div>
+      <!-- Konten Utama Galeri (Grid & Detail Preview) -->
+      <div class="flex-1 overflow-y-auto p-4 sm:p-6">
+        <div id="galleryEmptyState" class="py-16 text-center space-y-3">
+          <div class="w-16 h-16 rounded-full bg-slate-800/80 text-slate-500 flex items-center justify-center mx-auto text-2xl">
+            <i class="fa-solid fa-camera-retro"></i>
+          </div>
+          <div class="text-sm font-bold text-slate-300">Belum Ada Foto di Galeri</div>
+          <p class="text-xs text-slate-500 max-w-sm mx-auto">Setiap sesi foto yang diambil oleh tamu akan otomatis tersimpan dan tampil di galeri ini.</p>
+        </div>
+        <div id="galleryGridContainer" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4"></div>
+      </div>
+    </div>
+  </div>
+  <!-- MODAL PAIRING CAMERA (IPAD, DSLR, LAPTOP & CAPTURE CARD) -->
+  <div id="cameraPairingModal" class="fixed inset-0 bg-black/85 backdrop-blur-lg z-50 hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-emerald-500/40 rounded-3xl max-w-lg w-full p-5 sm:p-6 space-y-4 shadow-2xl relative">
+      <button onclick="closeCameraPairingModal()" class="absolute top-4 right-4 w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+      <div class="flex items-center gap-3">
+        <div class="w-12 h-12 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center text-xl shrink-0">
+          <i class="fa-solid fa-link"></i>
+        </div>
+        <div>
+          <h3 class="text-lg font-extrabold text-white">Pairing Camera Hub</h3>
+          <p class="text-xs text-slate-400">Hubungkan kamera iPad, DSLR/Mirrorless, atau Webcam Laptop</p>
+        </div>
+      </div>
+      <!-- Status Koneksi Saat Ini -->
+      <div class="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 overflow-hidden">
+          <span id="pairingStatusDot" class="w-3 h-3 rounded-full bg-rose-500 shrink-0"></span>
+          <div class="overflow-hidden">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Kamera Terhubung Saat Ini</div>
+            <div id="pairingActiveCameraName" class="text-xs font-extrabold text-white truncate">Belum ada kamera aktif</div>
+          </div>
+        </div>
+        <button onclick="scanAndRequestCameraPairing()" class="px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs shrink-0 flex items-center gap-1.5 transition">
+          <i class="fa-solid fa-rotate"></i> Scan & Izin Kamera
+        </button>
+      </div>
+      <!-- Info Diagnostik Izin / Sandbox Browser -->
+      <div id="cameraDiagnosticBanner" class="hidden p-3 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-[11px] text-amber-200 space-y-2">
+        <div class="font-extrabold text-amber-300 flex items-center gap-1.5">
+          <i class="fa-solid fa-triangle-exclamation"></i>
+          <span id="cameraDiagnosticTitle">Informasi Akses Kamera</span>
+        </div>
+        <p id="cameraDiagnosticDesc" class="text-amber-100/90 leading-relaxed"></p>
+        <div id="gasSandboxActionBox" class="hidden pt-1">
+          <a id="openDirectGasUrlBtn" href="#" target="_top" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[11px] shadow">
+            <i class="fa-solid fa-arrow-up-right-from-square"></i> Buka Layar Penuh (Aktifkan Kamera)
+          </a>
+        </div>
+      </div>
+      <!-- Pilihan Cepat Tipe Perangkat -->
+      <div class="space-y-2">
+        <div class="text-[11px] font-bold uppercase text-slate-400">1. Pilih Tipe Perangkat / Sumber Video:</div>
+        <div class="grid grid-cols-3 gap-2 text-xs">
+          <button type="button" onclick="pairQuickDeviceProfile('IPAD_BACK')" class="p-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 hover:border-amber-400/60 flex flex-col items-center gap-1 text-center transition">
+            <i class="fa-solid fa-tablet-screen-button text-amber-400 text-base"></i>
+            <span class="font-bold text-white text-[11px]">iPad / Tab</span>
+            <span class="text-[9px] text-slate-400">Kamera Utama</span>
+          </button>
+          <button type="button" onclick="pairQuickDeviceProfile('DSLR_CAPTURE')" class="p-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 hover:border-emerald-400/60 flex flex-col items-center gap-1 text-center transition">
+            <i class="fa-solid fa-camera text-emerald-400 text-base"></i>
+            <span class="font-bold text-white text-[11px]">DSLR / HDMI</span>
+            <span class="text-[9px] text-slate-400">Capture / Utility</span>
+          </button>
+          <button type="button" onclick="pairQuickDeviceProfile('LAPTOP_FRONT')" class="p-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 hover:border-sky-400/60 flex flex-col items-center gap-1 text-center transition">
+            <i class="fa-solid fa-laptop text-sky-400 text-base"></i>
+            <span class="font-bold text-white text-[11px]">Laptop / Front</span>
+            <span class="text-[9px] text-slate-400">Webcam / Depan</span>
+          </button>
+        </div>
+      </div>
+      <!-- Daftar Semua Kamera Terdeteksi -->
+      <div class="space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase text-slate-400">2. Daftar Kamera Terdeteksi di Perangkat:</span>
+          <span id="pairingCameraCountBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-amber-400 font-bold">0 Kamera</span>
+        </div>
+        <div id="pairingDeviceListContainer" class="max-h-44 overflow-y-auto space-y-1.5 pr-1"></div>
+      </div>
+      <!-- Opsi Mirror & Tethering DSLR -->
+      <div class="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <label class="flex items-center gap-2 cursor-pointer text-slate-300 font-semibold">
+          <input id="toggleMirrorCheckbox" type="checkbox" checked onchange="toggleManualMirrorMode(this.checked)" class="rounded accent-amber-500 w-4 h-4">
+          <span>Mirror Preview (Cermin)</span>
+        </label>
+        <label class="cursor-pointer px-3 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/40 text-indigo-300 font-bold text-[11px] flex items-center gap-1.5">
+          <i class="fa-solid fa-folder-open"></i>
+          <span>Tether Folder DSLR</span>
+          <input type="file" accept="image/*" multiple onchange="handleTetherFilesSelected(event); closeCameraPairingModal();" class="hidden">
+        </label>
+      </div>
+    </div>
+  </div>
+  <!-- ===================================================================== -->
+  <!-- 1. MODE LIVE PHOTOBOOTH (FULL-SCREEN CAMERA + TAP TO REVEAL MOCKUP)   -->
+  <!-- ===================================================================== -->
+  <main id="boothView" onclick="handleBoothScreenTap(event)" class="relative w-screen h-screen-dynamic overflow-hidden bg-black cursor-pointer select-none">
+    <!-- Efek Flash Putih Saat Jepret -->
+    <div id="flashOverlay" class="fixed inset-0 bg-white pointer-events-none opacity-0 z-50"></div>
+    <!-- LAYER 0: FULL-SCREEN LIVE CAMERA -->
+    <video id="liveVideo" autoplay playsinline muted webkit-playsinline="true" class="absolute inset-0 w-full h-full object-cover mirror-video z-0 transition-all duration-300"></video>
+    <!-- BANNER PERINGATAN IZIN KAMERA DI LAYAR UTAMA (MUNCUL JIKA DIBLOKIR IFRAME/BROWSER) -->
+    <div id="liveCameraWarningBanner" class="ui-interactive hidden absolute top-20 left-1/2 -translate-x-1/2 z-40 w-[92vw] max-w-md bg-amber-950/95 border border-amber-500/60 backdrop-blur-xl rounded-2xl p-4 shadow-2xl text-center space-y-2.5">
+      <div class="flex items-center justify-center gap-2 text-amber-300 font-extrabold text-xs sm:text-sm">
+        <i class="fa-solid fa-triangle-exclamation text-amber-400"></i>
+        <span id="liveWarnTitle">Izin Kamera Diblokir Browser / Iframe</span>
+      </div>
+      <p id="liveWarnDesc" class="text-[11px] text-amber-100/90 leading-relaxed">
+        Google Apps Script membungkus halaman di dalam iframe. Klik tombol di bawah untuk membuka di tab penuh agar kamera aktif otomatis.
+      </p>
+      <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+        <a id="liveOpenFullTabBtn" href="#" target="_top" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[11px] shadow flex items-center gap-1.5 transition">
+          <i class="fa-solid fa-arrow-up-right-from-square"></i> Buka Layar Penuh
+        </a>
+        <label class="cursor-pointer px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-[11px] shadow flex items-center gap-1.5 transition">
+          <i class="fa-solid fa-camera"></i> Kamera Bawaan
+          <input type="file" accept="image/*" capture="user" onchange="handleNativeCameraCapture(event)" class="hidden">
+        </label>
+        <button type="button" onclick="retryCameraFromBanner(event)" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-[11px] border border-slate-600 flex items-center gap-1.5 transition">
+          <i class="fa-solid fa-rotate"></i> Coba Lagi
+        </button>
+        <button type="button" onclick="dismissLiveCameraWarning(event)" class="px-2.5 py-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-300 text-[11px]">
+          Tutup
+        </button>
+      </div>
+    </div>
+    <!-- LAYER 0.5: SCREENSAVER PERNIKAHAN (DENGAN LOGO BLDT CAPTURES DI ATAS) -->
+    <div id="screensaverOverlay" class="absolute inset-0 z-10 flex flex-col items-center justify-center text-center p-4 sm:p-8 bg-gradient-to-b from-black/55 via-black/30 to-black/70 backdrop-blur-[2px] transition-opacity duration-500 pointer-events-none">
+      <div class="max-w-4xl w-full space-y-3 sm:space-y-4 md:space-y-5 flex flex-col items-center">
+        <!-- Logo Tanpa Frame Kotak (Klik untuk ganti dari Galeri) -->
+        <div id="screensaverBrandLogo" onclick="triggerGalleryLogoPicker(event)" title="Klik untuk ganti logo dari Galeri Foto" class="pointer-events-auto cursor-pointer group relative mb-1 sm:mb-2 flex flex-col items-center justify-center transition-all duration-300">
+          <img id="customBrandLogoImg" src="" alt="Brand Logo" class="hidden h-24 sm:h-32 md:h-40 w-auto object-contain drop-shadow-[0_10px_25px_rgba(0,0,0,0.8)]">
+          <svg id="defaultBldtLogoSvg" viewBox="0 0 260 250" class="w-28 h-28 sm:w-36 sm:h-36 md:w-44 md:h-44 drop-shadow-[0_10px_25px_rgba(0,0,0,0.85)]">
+            <defs>
+              <linearGradient id="bldtOuterRing" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#a5f3fc" />
+                <stop offset="50%" stop-color="#94a3b8" />
+                <stop offset="100%" stop-color="#bae6fd" />
+              </linearGradient>
+              <linearGradient id="bldtBladeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#38bdf8" />
+                <stop offset="45%" stop-color="#0d9488" />
+                <stop offset="100%" stop-color="#042f2e" />
+              </linearGradient>
+            </defs>
+            <circle cx="130" cy="76" r="64" fill="#090d16" stroke="url(#bldtOuterRing)" stroke-width="5" />
+            <g transform="translate(130, 76)">
+              <g transform="rotate(0)"><path d="M 12,-22 L 54,-24 A 56,56 0 0,1 46,28 Z" fill="url(#bldtBladeGrad)" stroke="#cbd5e1" stroke-width="1.8" stroke-linejoin="round"/></g>
+              <g transform="rotate(45)"><path d="M 12,-22 L 54,-24 A 56,56 0 0,1 46,28 Z" fill="url(#bldtBladeGrad)" stroke="#cbd5e1" stroke-width="1.8" stroke-linejoin="round"/></g>
+              <g transform="rotate(90)"><path d="M 12,-22 L 54,-24 A 56,56 0 0,1 46,28 Z" fill="url(#bldtBladeGrad)" stroke="#cbd5e1" stroke-width="1.8" stroke-linejoin="round"/></g>
+              <g transform="rotate(135)"><path d="M 12,-22 L 54,-24 A 56,56 0 0,1 46,28 Z" fill="url(#bldtBladeGrad)" stroke="#cbd5e1" stroke-width="1.8" stroke-linejoin="round"/></g>
+              <g transform="rotate(180)"><path d="M 12,-22 L 54,-24 A 56,56 0 0,1 46,28 Z" fill="url(#bldtBladeGrad)" stroke="#cbd5e1" stroke-width="1.8" stroke-linejoin="round"/></g>
+              <g transform="rotate(225)"><path d="M 12,-22 L 54,-24 A 56,56 0 0,1 46,28 Z" fill="url(#bldtBladeGrad)" stroke="#cbd5e1" stroke-width="1.8" stroke-linejoin="round"/></g>
+              <g transform="rotate(270)"><path d="M 12,-22 L 54,-24 A 56,56 0 0,1 46,28 Z" fill="url(#bldtBladeGrad)" stroke="#cbd5e1" stroke-width="1.8" stroke-linejoin="round"/></g>
+              <g transform="rotate(315)"><path d="M 12,-22 L 54,-24 A 56,56 0 0,1 46,28 Z" fill="url(#bldtBladeGrad)" stroke="#cbd5e1" stroke-width="1.8" stroke-linejoin="round"/></g>
+              <circle cx="0" cy="0" r="21" fill="#ffffff" stroke="#0f172a" stroke-width="2" />
+            </g>
+            <text x="130" y="198" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-weight="800" font-size="64" fill="#ffffff" letter-spacing="-1">bldt</text>
+            <text x="134" y="232" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-weight="500" font-size="22" fill="#e2e8f0" letter-spacing="10">captures</text>
+          </svg>
+        </div>
+        <div class="inline-block px-4 sm:px-5 py-1 sm:py-1.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[10px] sm:text-xs md:text-sm tracking-[0.28em] uppercase font-bold shadow-lg">
+          The Wedding Celebration Of
+        </div>
+        <h1 id="boothTitleCouple" class="font-serif-luxury text-4xl sm:text-6xl md:text-7xl lg:text-8xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-amber-100 via-amber-400 to-amber-100 drop-shadow-[0_8px_30px_rgba(0,0,0,0.9)] py-1">
+          Rama & Shinta
+        </h1>
+        <p id="boothDateLocation" class="text-slate-200 text-xs sm:text-base md:text-xl font-medium tracking-wide drop-shadow">
+          Grand Ballroom Bali • 2026-11-14
+        </p>
+        <div class="pt-4 sm:pt-6">
+          <button type="button" onclick="activateBoothAndCameraFromScreensaver(event)" class="pointer-events-auto inline-flex items-center gap-2.5 px-6 sm:px-8 py-3 sm:py-3.5 rounded-full bg-amber-500/90 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-extrabold tracking-wider uppercase animate-pulse shadow-[0_0_30px_rgba(245,158,11,0.5)] transition active:scale-95">
+            <i class="fa-solid fa-camera text-base"></i>
+            <span>Sentuh Layar & Aktifkan Kamera</span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <!-- LAYER 1: COUNTDOWN OVERLAY -->
+    <div id="countdownBadge" class="hidden absolute inset-0 flex flex-col items-center justify-center bg-black/35 backdrop-blur-[2px] z-20 pointer-events-none">
+      <span class="text-amber-300 text-xs sm:text-sm md:text-base uppercase tracking-widest font-extrabold mb-2 drop-shadow">Siap Senyum Terbaik!</span>
+      <span id="countdownNumber" class="font-serif-luxury text-7xl sm:text-9xl md:text-[10rem] font-extrabold text-white drop-shadow-[0_10px_35px_rgba(245,158,11,0.9)]">3</span>
+    </div>
+    <!-- LAYER 2: MAIN PHOTO PREVIEW DI LAYAR UTAMA -->
+    <div id="mainPhotoPreviewLayer" class="ui-interactive hidden absolute inset-0 z-20 flex flex-col items-center justify-center p-2 sm:p-4 md:p-6 bg-slate-950/75 backdrop-blur-md pointer-events-auto">
+      <div class="relative flex flex-col items-center max-w-full max-h-full">
+        <div class="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 mb-2 bg-slate-900/95 border border-white/15 px-3 py-1.5 rounded-full shadow-xl">
+          <span class="text-[10px] sm:text-xs font-extrabold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+            <i class="fa-solid fa-sparkles"></i> Photo Preview
+          </span>
+          <span id="activeFilterNameBadge" class="text-[10px] sm:text-xs text-emerald-400 font-bold border-l border-slate-700 pl-2">Filter: Natural</span>
+          <button onclick="retakeAllPhotos(event)" class="ml-1 px-2.5 py-1 rounded-full bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 text-[10px] sm:text-xs font-bold flex items-center gap-1 transition" title="Foto Ulang Semua Pose">
+            <i class="fa-solid fa-rotate-left"></i> <span>Retake Semua</span>
+          </button>
+          <button onclick="closeMainPhotoPreviewToCamera(event)" class="px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] sm:text-xs font-semibold flex items-center gap-1 transition" title="Kembali ke Kamera Live">
+            <i class="fa-solid fa-video text-amber-400"></i> <span>Layar Kamera</span>
+          </button>
+        </div>
+        <div class="relative flex items-center justify-center">
+          <canvas id="finalOutputCanvas" width="1200" height="1800" class="rounded-xl sm:rounded-2xl shadow-[0_20px_60px_rgba(0,0,0,0.85)] border-2 border-amber-500/50 max-h-[58dvh] sm:max-h-[65dvh] md:max-h-[70dvh] max-w-[74vw] sm:max-w-[78vw] w-auto h-auto bg-white object-contain transition-all duration-300"></canvas>
+        </div>
+        <div class="mt-2 text-center">
+          <div class="text-[10px] sm:text-[11px] text-amber-300/90 font-semibold mb-1">
+            <i class="fa-solid fa-hand-pointer mr-1"></i>Klik salah satu foto di bawah jika ingin mengulang (Retake) pose tersebut saja:
+          </div>
+          <div id="individualPhotoReviewRow" class="flex items-center justify-center gap-1.5 sm:gap-2 overflow-x-auto max-w-[85vw] py-1"></div>
+        </div>
+      </div>
+    </div>
+    <!-- LAYER 3: FLOATING MOCKUP CONTROLS (MUNCUL SAAT LAYAR DI-TAP) -->
+    <div id="boothMockupOverlay" class="absolute inset-0 z-30 pointer-events-none transition-opacity duration-300 opacity-0">
+      <!-- TENGAH ATAS (RATA TENGAH): INFO STATUS POSE, PILIH KAMERA, LAYAR PENUH, FLIP -->
+      <div class="ui-interactive pointer-events-auto absolute safe-top-bar left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-1 sm:gap-2 w-[96vw] max-w-4xl z-40">
+        <div class="bg-slate-950/85 backdrop-blur-md border border-white/15 px-2.5 sm:px-3 py-1.5 rounded-full flex items-center gap-1.5 sm:gap-2 shadow-xl">
+          <span id="cameraLiveIndicatorDot" class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+          <span class="text-[10px] sm:text-xs font-bold text-amber-400">Pose <span id="poseCounterText">1</span>/<span id="poseTotalText">3</span></span>
+          <span class="text-slate-600 hidden sm:inline">•</span>
+          <span id="captureFrameNameLabel" class="text-[10px] sm:text-xs font-semibold text-white truncate max-w-[110px] sm:max-w-[160px] hidden sm:inline">Champagne Strip</span>
+        </div>
+        <!-- Tombol Pairing Camera (iPad / DSLR / Laptop) -->
+        <button onclick="openCameraPairingModal(event)" class="bg-emerald-500/20 hover:bg-emerald-500/30 backdrop-blur-md border border-emerald-400/50 px-2.5 sm:px-3 py-1.5 rounded-full text-[10px] sm:text-xs text-emerald-300 font-bold flex items-center justify-center gap-1 sm:gap-1.5 shadow-xl transition" title="Pairing Camera (iPad, DSLR, Laptop)">
+          <i class="fa-solid fa-link text-emerald-400"></i>
+          <span>Pair</span>
+        </button>
+        <!-- Dropdown Pilih Kamera Perangkat Langsung dari Layar Utama -->
+        <select id="quickCameraSelect" onchange="handleQuickCameraChange(this.value, event)" onclick="event.stopPropagation()" class="bg-slate-950/85 hover:bg-slate-900 backdrop-blur-md border border-white/15 px-2.5 sm:px-3 py-1.5 rounded-full text-[10px] sm:text-xs text-emerald-300 font-semibold shadow-xl max-w-[130px] sm:max-w-[200px] outline-none cursor-pointer text-center" title="Pilih Kamera Perangkat">
+          <option value="">Kamera (Auto)</option>
+        </select>
+        <button onclick="toggleCameraFitMode(event)" id="btnCameraFitMode" class="bg-slate-950/85 hover:bg-slate-900 backdrop-blur-md border border-white/15 px-2.5 sm:px-3 py-1.5 rounded-full text-[10px] sm:text-xs text-slate-200 flex items-center justify-center gap-1 sm:gap-1.5 shadow-xl" title="Sesuaikan Rasio Layar Monitor / Tablet / HP">
+          <i class="fa-solid fa-expand text-amber-400"></i>
+          <span id="cameraFitModeText" class="hidden xs:inline sm:inline">Full</span>
+        </button>
+        <button onclick="switchFrontBackCamera(event)" class="bg-slate-950/85 hover:bg-slate-900 backdrop-blur-md border border-white/15 px-2.5 sm:px-3 py-1.5 rounded-full text-[10px] sm:text-xs text-slate-200 flex items-center justify-center gap-1 sm:gap-1.5 shadow-xl" title="Putar Kamera Depan / Belakang">
+          <i class="fa-solid fa-camera-rotate text-emerald-400"></i>
+          <span>Flip</span>
+        </button>
+        <button onclick="hideAllBoothUI(event)" class="bg-slate-950/85 hover:bg-slate-900 backdrop-blur-md border border-white/15 px-2.5 py-1.5 rounded-full text-[10px] sm:text-xs text-slate-300 hover:text-white flex items-center justify-center gap-1 shadow-xl" title="Sembunyikan Mockup / Tampilkan Screensaver">
+          <i class="fa-solid fa-eye-slash text-slate-400"></i>
+        </button>
+      </div>
+      <!-- Input Tersembunyi Untuk Pilih Logo Dari Galeri -->
+      <input id="galleryLogoFileInput" type="file" accept="image/*" onchange="handleBrandLogoUpload(event)" class="hidden">
+      <!-- POJOK KIRI BAWAH (VERTICAL): TOMBOL FRAME, FILTER, GALERI & ADMIN -->
+      <div class="ui-interactive pointer-events-auto absolute safe-bottom-bar left-2.5 sm:left-5 flex flex-col gap-1.5 sm:gap-2 items-start z-40">
+        <button onclick="toggleRightDrawer('frame', event)" id="btnToggleFrameDrawer" class="w-11 sm:w-16 py-2 sm:py-2.5 rounded-2xl bg-slate-950/85 hover:bg-slate-900 backdrop-blur-xl border border-amber-500/40 text-white shadow-2xl flex flex-col items-center justify-center gap-0.5 active:scale-95 transition" title="Pilih Frame">
+          <i class="fa-solid fa-crop-simple text-amber-400 text-sm sm:text-lg"></i>
+          <span class="text-[8px] sm:text-[9px] font-extrabold tracking-wide uppercase">Frame</span>
+        </button>
+        <button onclick="toggleRightDrawer('filter', event)" id="btnToggleFilterDrawer" class="w-11 sm:w-16 py-2 sm:py-2.5 rounded-2xl bg-slate-950/85 hover:bg-slate-900 backdrop-blur-xl border border-rose-500/40 text-white shadow-2xl flex flex-col items-center justify-center gap-0.5 active:scale-95 transition" title="Pilih Filter Foto">
+          <i class="fa-solid fa-wand-magic-sparkles text-rose-400 text-sm sm:text-lg"></i>
+          <span class="text-[8px] sm:text-[9px] font-extrabold tracking-wide uppercase">Filter</span>
+        </button>
+        <button onclick="openGalleryModal(event)" id="btnOpenGallery" class="relative w-11 sm:w-16 py-2 sm:py-2.5 rounded-2xl bg-slate-950/85 hover:bg-slate-900 backdrop-blur-xl border border-sky-500/40 text-white shadow-2xl flex flex-col items-center justify-center gap-0.5 active:scale-95 transition" title="Lihat Galeri Semua Hasil Foto">
+          <i class="fa-solid fa-images text-sky-400 text-sm sm:text-lg"></i>
+          <span class="text-[8px] sm:text-[9px] font-extrabold tracking-wide uppercase">Galeri</span>
+          <span id="floatingGalleryCount" class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-4 px-1 rounded-full bg-sky-500 text-slate-950 font-extrabold text-[9px] flex items-center justify-center shadow">0</span>
+        </button>
+        <button onclick="switchMode('admin', event)" class="w-11 sm:w-16 py-2 sm:py-2.5 rounded-2xl bg-slate-950/85 hover:bg-slate-900 backdrop-blur-xl border border-emerald-500/40 text-white shadow-2xl flex flex-col items-center justify-center gap-0.5 active:scale-95 transition" title="Buka Mode Admin & Keuangan (Alt+A)">
+          <i class="fa-solid fa-gear text-emerald-400 text-sm sm:text-lg"></i>
+          <span class="text-[8px] sm:text-[9px] font-extrabold tracking-wide uppercase">Admin</span>
+        </button>
+      </div>
+      <!-- DRAWER POPOVER 1: CHOOSE YOUR FRAME -->
+      <div id="drawerFramePanel" class="ui-interactive pointer-events-auto hidden absolute safe-bottom-bar left-14 sm:left-24 w-[74vw] sm:w-[390px] md:w-[440px] max-h-[75dvh] bg-slate-950/95 backdrop-blur-2xl border border-slate-700/80 rounded-3xl p-3 sm:p-4 shadow-2xl flex-col gap-3 z-40">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+          <div>
+            <h3 class="text-sm font-extrabold text-white flex items-center gap-1.5">
+              <i class="fa-solid fa-crop-simple text-amber-400"></i> Choose Your Frame
+            </h3>
+            <p class="text-[11px] text-slate-400">Gulir ke bawah untuk memilih 10+ template atau upload sendiri</p>
+          </div>
+          <button onclick="closeRightDrawers()" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap gap-1" id="frameCategoryTabs">
+            <button onclick="filterFrameCatalog('ALL')" data-cat="ALL" class="frame-cat-btn px-2.5 py-1 rounded-xl text-[11px] font-bold bg-amber-500 text-slate-950">Semua</button>
+            <button onclick="filterFrameCatalog(1)" data-cat="1" class="frame-cat-btn px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-slate-800 text-slate-300">1P</button>
+            <button onclick="filterFrameCatalog(2)" data-cat="2" class="frame-cat-btn px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-slate-800 text-slate-300">2P</button>
+            <button onclick="filterFrameCatalog(3)" data-cat="3" class="frame-cat-btn px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-slate-800 text-slate-300">3P</button>
+            <button onclick="filterFrameCatalog(4)" data-cat="4" class="frame-cat-btn px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-slate-800 text-slate-300">4P</button>
+          </div>
+          <label class="cursor-pointer px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-bold text-[11px] flex items-center gap-1.5 shadow">
+            <i class="fa-solid fa-cloud-arrow-up"></i>
+            <span>+ Upload Frame</span>
+            <input type="file" accept="image/png,image/jpeg" onchange="handleCustomFrameUploadModal(event)" class="hidden">
+          </label>
+        </div>
+        <div id="customPoseSelectorBox" class="hidden flex-wrap items-center gap-1.5 bg-indigo-950/70 border border-indigo-500/40 px-2.5 py-2 rounded-xl text-[11px]">
+          <select id="customFramePaperType" onchange="updateCustomFramePaperType(this.value)" class="bg-slate-900 text-sky-400 font-bold rounded-lg px-2 py-1 border border-slate-700">
+            <option value="4R_PORTRAIT">4R Portrait</option>
+            <option value="4R_LANDSCAPE">4R Landscape</option>
+            <option value="STRIP_2X6">Strip 2x6"</option>
+          </select>
+          <select id="customFramePoseCount" onchange="updateCustomFramePoseLayout(this.value)" class="bg-slate-900 text-amber-400 font-bold rounded-lg px-2 py-1 border border-slate-700">
+            <option value="1">1 Photo</option>
+            <option value="2">2 Photos</option>
+            <option value="3" selected>3 Photos</option>
+            <option value="4">4 Photos</option>
+          </select>
+          <select id="customFrameBlendMode" onchange="updateCustomFrameBlendMode(this.value)" class="bg-slate-900 text-emerald-400 font-bold rounded-lg px-2 py-1 border border-slate-700">
+            <option value="AUTO_CUTOUT">Auto Lubangi</option>
+            <option value="OVERLAY_PNG">PNG Transparan</option>
+            <option value="CHROMA_WHITE">Kotak Putih</option>
+          </select>
+        </div>
+        <div id="frameCatalogGrid" class="grid grid-cols-2 gap-3 overflow-y-auto max-h-[54dvh] pr-1.5 snap-y snap-mandatory"></div>
+      </div>
+      <!-- DRAWER POPOVER 2: CHOOSE FILTER -->
+      <div id="drawerFilterPanel" class="ui-interactive pointer-events-auto hidden absolute safe-bottom-bar left-14 sm:left-24 w-[72vw] sm:w-[340px] max-h-[72dvh] bg-slate-950/95 backdrop-blur-2xl border border-slate-700/80 rounded-3xl p-3.5 sm:p-4 shadow-2xl flex-col gap-3 z-40">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+          <div>
+            <h3 class="text-sm font-extrabold text-white flex items-center gap-1.5">
+              <i class="fa-solid fa-wand-magic-sparkles text-rose-400"></i> Choose Photo Filter
+            </h3>
+            <p class="text-[11px] text-slate-400">Efek warna langsung tampil pada kamera & hasil foto</p>
+          </div>
+          <button onclick="closeRightDrawers()" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+        <div id="filterSelectionGrid" class="grid grid-cols-2 gap-2 overflow-y-auto pr-1"></div>
+      </div>
+      <!-- TENGAH BAWAH: TOMBOL SHUTTER KAMERA UTAMA -->
+      <div class="ui-interactive pointer-events-auto absolute safe-bottom-bar left-1/2 -translate-x-1/2 flex flex-col sm:flex-row items-center gap-1.5 sm:gap-3 z-30">
+        <button onclick="runAutoCaptureSequence(event)" id="btnTriggerAuto" class="group px-5 sm:px-9 py-3 sm:py-4 rounded-full bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-slate-950 font-extrabold text-xs sm:text-base shadow-[0_0_35px_rgba(245,158,11,0.5)] flex items-center gap-2 active:scale-95 transition whitespace-nowrap">
+          <i class="fa-solid fa-camera text-sm sm:text-xl"></i>
+          <span>MULAI FOTO</span>
+        </button>
+        <div class="flex items-center gap-1.5 sm:gap-2">
+          <button id="btnReopenPreview" onclick="reopenMainPhotoPreview(event)" class="hidden px-3 sm:px-4 py-2.5 sm:py-3.5 rounded-full bg-emerald-500/90 hover:bg-emerald-400 text-slate-950 font-extrabold text-[11px] sm:text-xs shadow-xl flex items-center gap-1.5 transition" title="Lihat Hasil Foto Terakhir">
+            <i class="fa-solid fa-image"></i>
+            <span class="hidden sm:inline">Preview</span>
+          </button>
+          <label class="cursor-pointer p-2.5 sm:p-4 rounded-full bg-slate-950/85 hover:bg-slate-900 backdrop-blur-xl text-white border border-white/15 shadow-xl flex items-center justify-center" title="Ambil Foto dari Galeri HP / Folder DSLR">
+            <i class="fa-solid fa-folder-open text-amber-400 text-xs sm:text-base"></i>
+            <input type="file" accept="image/*" multiple onchange="handleTetherFilesSelected(event)" class="hidden">
+          </label>
+          <button onclick="finishAndResetBooth(event)" class="p-2.5 sm:p-4 rounded-full bg-slate-950/85 hover:bg-slate-900 backdrop-blur-xl text-slate-300 hover:text-white border border-white/15 shadow-xl flex items-center justify-center" title="Reset Sesi Baru">
+            <i class="fa-solid fa-rotate-right text-xs sm:text-base"></i>
+          </button>
+        </div>
+      </div>
+      <!-- POJOK KANAN BAWAH (VERTICAL): SCAN BARCODE, SAVE, PRINT, SHARE -->
+      <div class="ui-interactive pointer-events-auto absolute safe-bottom-bar right-2.5 sm:right-5 flex flex-col gap-1.5 sm:gap-2 items-end">
+        <button onclick="openScanBarcodeModal(event)" class="w-11 sm:w-16 py-2 sm:py-2.5 rounded-2xl bg-emerald-500/90 hover:bg-emerald-400 text-slate-950 font-extrabold shadow-xl flex flex-col items-center justify-center gap-0.5 active:scale-95 transition" title="Scan Barcode / QR Code">
+          <i class="fa-solid fa-qrcode text-sm sm:text-lg"></i>
+          <span class="text-[8px] sm:text-[9px] tracking-tight uppercase">Barcode</span>
+        </button>
+        <button onclick="downloadPhotoToDevice(event)" class="w-11 sm:w-16 py-2 sm:py-2.5 rounded-2xl bg-sky-500/90 hover:bg-sky-400 text-slate-950 font-extrabold shadow-xl flex flex-col items-center justify-center gap-0.5 active:scale-95 transition" title="Save Photo ke Perangkat">
+          <i class="fa-solid fa-floppy-disk text-sm sm:text-lg"></i>
+          <span class="text-[8px] sm:text-[9px] tracking-tight uppercase">Save</span>
+        </button>
+        <button onclick="printFinalPhoto(event)" class="w-11 sm:w-16 py-2 sm:py-2.5 rounded-2xl bg-amber-400/95 hover:bg-amber-300 text-slate-950 font-extrabold shadow-xl flex flex-col items-center justify-center gap-0.5 active:scale-95 transition" title="Print Foto 4R / Strip">
+          <i class="fa-solid fa-print text-sm sm:text-lg"></i>
+          <span class="text-[8px] sm:text-[9px] tracking-tight uppercase">Print</span>
+        </button>
+        <button onclick="sharePhotoNative(event)" class="w-11 sm:w-16 py-2 sm:py-2.5 rounded-2xl bg-rose-500/90 hover:bg-rose-400 text-white font-extrabold shadow-xl flex flex-col items-center justify-center gap-0.5 active:scale-95 transition" title="Share Foto">
+          <i class="fa-solid fa-share-nodes text-sm sm:text-lg"></i>
+          <span class="text-[8px] sm:text-[9px] tracking-tight uppercase">Share</span>
+        </button>
+      </div>
+    </div>
+  </main>
+  <!-- ===================================================================== -->
+  <!-- 2. MODE ADMIN (BACK-OFFICE, EVENT, HARDWARE, KEUANGAN & LABA RUGI)    -->
+  <!-- ===================================================================== -->
+  <main id="adminView" class="hidden max-w-7xl mx-auto p-4 sm:p-6 space-y-6">
+    <!-- Header Mode Admin & Tombol Kembali ke Kamera -->
+    <div class="flex flex-wrap items-center justify-between gap-4 bg-slate-900 border border-slate-800 p-4 sm:p-5 rounded-2xl">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center text-xl">
+          <i class="fa-solid fa-chart-pie"></i>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-extrabold text-white">Panel Admin, Operasional & Laporan Laba Rugi</h1>
+          <p class="text-xs text-slate-400">Kelola acara resepsi, bahan baku kertas/tinta, biaya operasional, pembayaran client & laba rugi</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="dbSyncStatusBadge" class="text-xs bg-slate-800 text-slate-300 border border-slate-700 px-3 py-2 rounded-xl font-semibold hidden sm:inline-flex items-center gap-1.5">
+          <i class="fa-solid fa-database text-amber-400"></i> Mode Lokal
+        </span>
+        <span id="activeEventBadge" class="text-xs bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 px-3 py-2 rounded-xl font-semibold">
+          <i class="fa-solid fa-circle-dot mr-1 animate-pulse"></i> Aktif: Rama & Shinta
+        </span>
+        <button onclick="openGalleryModal(event)" class="px-4 py-2.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/40 font-extrabold text-xs sm:text-sm flex items-center gap-2 transition">
+          <i class="fa-solid fa-images"></i> Buka Galeri Foto
+        </button>
+        <button onclick="switchMode('booth')" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs sm:text-sm flex items-center gap-2 shadow-lg shadow-amber-500/20 transition">
+          <i class="fa-solid fa-camera"></i> Kembali ke Layar Kamera
+        </button>
+      </div>
+    </div>
+    <!-- Ringkasan Statistik Utama -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
+        <div class="text-slate-400 text-[11px] font-semibold uppercase">Pembayaran Client</div>
+        <div id="statTotalRevenue" class="text-xl sm:text-2xl font-extrabold text-emerald-400 mt-1.5">Rp 0</div>
+        <div class="text-[11px] text-slate-400 mt-1"><i class="fa-solid fa-arrow-trend-up text-emerald-400 mr-1"></i>Total Kas Masuk</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
+        <div class="text-slate-400 text-[11px] font-semibold uppercase">Pembelian Bahan Baku</div>
+        <div id="statTotalCOGS" class="text-xl sm:text-2xl font-extrabold text-amber-400 mt-1.5">Rp 0</div>
+        <div class="text-[11px] text-slate-400 mt-1"><i class="fa-solid fa-box-open text-amber-400 mr-1"></i>Kertas, Tinta & Sleeve</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
+        <div class="text-slate-400 text-[11px] font-semibold uppercase">Biaya Operasional</div>
+        <div id="statTotalOpEx" class="text-xl sm:text-2xl font-extrabold text-rose-400 mt-1.5">Rp 0</div>
+        <div class="text-[11px] text-slate-400 mt-1"><i class="fa-solid fa-users-gear text-rose-400 mr-1"></i>Kru, Transport & Sewa</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
+        <div class="text-slate-400 text-[11px] font-semibold uppercase">Laba / Rugi Bersih</div>
+        <div id="statNetIncome" class="text-xl sm:text-2xl font-extrabold text-sky-400 mt-1.5">Rp 0</div>
+        <div id="statNetMarginBadge" class="text-[11px] text-emerald-400 mt-1 font-semibold">Margin: 0%</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
+        <div class="text-slate-400 text-[11px] font-semibold uppercase">Stok Kertas Aktif</div>
+        <div id="statPaperQuota" class="text-xl sm:text-2xl font-extrabold text-white mt-1.5">200 <span class="text-xs font-normal text-slate-400">lbr</span></div>
+        <div class="text-[11px] text-sky-400 mt-1">Events: <span id="statTotalEvents">1</span> | Frame: <span id="statTotalFrames">10</span></div>
+      </div>
+    </div>
+    <!-- BAGIAN 1: FORM INPUT KEUANGAN & LAPORAN LABA RUGI -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Kiri (5 Kolom): Form Input Transaksi -->
+      <div class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+          <h2 class="text-base font-extrabold text-white flex items-center gap-2">
+            <i class="fa-solid fa-file-invoice-dollar text-amber-400"></i> Input Transaksi Keuangan
+          </h2>
+          <span class="text-[11px] text-slate-400">Tersimpan Otomatis</span>
+        </div>
+        <!-- 3 Tab Pilihan Jenis Input -->
+        <div class="grid grid-cols-3 gap-1.5 bg-slate-950 p-1.5 rounded-xl border border-slate-800 text-xs font-bold">
+          <button type="button" onclick="setFinanceInputType('CLIENT_PAYMENT')" id="tabBtnClient" class="py-2 px-2 rounded-lg bg-emerald-500 text-slate-950 transition text-center truncate">
+            <i class="fa-solid fa-hand-holding-dollar mr-1"></i>Pembayaran Client
+          </button>
+          <button type="button" onclick="setFinanceInputType('RAW_MATERIAL')" id="tabBtnMaterial" class="py-2 px-2 rounded-lg text-slate-400 hover:text-white transition text-center truncate">
+            <i class="fa-solid fa-boxes-stacked mr-1"></i>Bahan Baku
+          </button>
+          <button type="button" onclick="setFinanceInputType('OPERATIONAL')" id="tabBtnOpex" class="py-2 px-2 rounded-lg text-slate-400 hover:text-white transition text-center truncate">
+            <i class="fa-solid fa-screwdriver-wrench mr-1"></i>Operasional
+          </button>
+        </div>
+        <div class="space-y-3 text-xs sm:text-sm">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-slate-400 block mb-1 text-xs">Tanggal Transaksi</label>
+              <input id="finDate" type="date" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white text-xs">
+            </div>
+            <div>
+              <label class="text-slate-400 block mb-1 text-xs">Alokasi Acara / Proyek</label>
+              <select id="finEventSelect" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white text-xs"></select>
+            </div>
+          </div>
+          <div>
+            <label id="finCategoryLabel" class="text-slate-400 block mb-1 text-xs">Kategori Pembayaran Client</label>
+            <select id="finCategory" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-white text-xs font-semibold"></select>
+          </div>
+          <!-- Box Khusus Pembelian Bahan Baku -->
+          <div id="rawMaterialCalcBox" class="hidden p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-3">
+            <div class="text-xs font-bold text-amber-300 flex items-center justify-between">
+              <span><i class="fa-solid fa-calculator mr-1"></i> Kalkulator Bahan Baku (HPP)</span>
+              <span class="text-[10px] text-amber-200/80">Otomatis hitung total</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="text-[11px] text-slate-300 block mb-1">Jumlah (Qty / Roll / Box)</label>
+                <input id="matQty" type="number" min="1" value="1" oninput="calculateMaterialTotal()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs">
+              </div>
+              <div>
+                <label class="text-[11px] text-slate-300 block mb-1">Harga Satuan (Rp)</label>
+                <input id="matUnitPrice" type="number" placeholder="350000" oninput="calculateMaterialTotal()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs">
+              </div>
+            </div>
+            <div class="pt-1 border-t border-amber-500/20 flex items-center justify-between gap-2">
+              <label class="text-[11px] text-sky-300 font-semibold">Tambah ke Stok Kertas Aktif (Lembar):</label>
+              <input id="matAddPaperStock" type="number" min="0" value="0" placeholder="0" class="w-24 bg-slate-950 border border-sky-500/40 rounded-lg px-2.5 py-1 text-sky-300 font-bold text-xs text-right">
+            </div>
+          </div>
+          <!-- Input Nominal & Metode Pembayaran -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="text-slate-400 block mb-1 text-xs">Total Nominal (Rp)</label>
+              <input id="finAmount" type="number" placeholder="1500000" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-white font-bold text-sm">
+            </div>
+            <div>
+              <label class="text-slate-400 block mb-1 text-xs">Metode & Status</label>
+              <select id="finPaymentMethod" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-white text-xs">
+                <option value="Transfer Bank (Lunas)">Transfer Bank (Lunas)</option>
+                <option value="QRIS / E-Wallet (Lunas)">QRIS / E-Wallet (Lunas)</option>
+                <option value="Tunai / Cash (Lunas)">Tunai / Cash (Lunas)</option>
+                <option value="DP / Termin Sebagian">DP / Termin Sebagian</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="text-slate-400 block mb-1 text-xs">Catatan / Rincian Transaksi</label>
+            <input id="finNotes" type="text" placeholder="Cth: Pelunasan Paket Unlimited 3 Jam / Beli Kertas DNP 1 Roll" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-white text-xs">
+          </div>
+          <button type="button" onclick="handleAddFinanceTransaction()" id="btnSubmitFinance" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-emerald-500/20 transition flex items-center justify-center gap-2">
+            <i class="fa-solid fa-plus-circle"></i>
+            <span id="btnSubmitFinanceText">Simpan Pembayaran Client</span>
+          </button>
+        </div>
+      </div>
+      <!-- Kanan (7 Kolom): Laporan Laba Rugi & Riwayat Transaksi -->
+      <div class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+          <div>
+            <h2 class="text-base font-extrabold text-white flex items-center gap-2">
+              <i class="fa-solid fa-scale-balanced text-emerald-400"></i> Laporan Laba Rugi (Profit & Loss)
+            </h2>
+            <p class="text-[11px] text-slate-400">Kalkulasi otomatis pendapatan client dikurangi HPP bahan baku & biaya operasional</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <select id="profitLossFilterEvent" onchange="renderFinanceAndProfitLoss()" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-amber-400 font-bold">
+              <option value="ALL">Semua Proyek / Acara</option>
+            </select>
+            <button onclick="exportProfitLossCSV()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700" title="Unduh Laporan CSV/Excel">
+              <i class="fa-solid fa-file-csv mr-1 text-emerald-400"></i> Export CSV
+            </button>
+          </div>
+        </div>
+        <!-- Ringkasan Terstruktur Laporan Laba Rugi -->
+        <div class="bg-slate-950 border border-slate-800/90 rounded-2xl p-4 space-y-2.5 text-xs">
+          <div class="flex items-center justify-between text-emerald-400 font-bold text-sm">
+            <span>1. Total Pembayaran Client (Pendapatan Kotor)</span>
+            <span id="plRevenue">Rp 0</span>
+          </div>
+          <div class="flex items-center justify-between text-amber-300 pl-3 border-l-2 border-amber-500/40">
+            <span>2. Total Pembelian Bahan Baku (HPP Kertas, Tinta, Sleeve)</span>
+            <span id="plCOGS">- Rp 0</span>
+          </div>
+          <div class="flex items-center justify-between py-2 border-y border-slate-800 font-extrabold text-slate-200">
+            <span>LABA KOTOR (Gross Profit = Pendapatan - Bahan Baku)</span>
+            <span id="plGrossProfit">Rp 0</span>
+          </div>
+          <div class="flex items-center justify-between text-rose-300 pl-3 border-l-2 border-rose-500/40">
+            <span>3. Total Biaya Operasional (Kru, Transport, Sewa, Marketing)</span>
+            <span id="plOpEx">- Rp 0</span>
+          </div>
+          <div class="flex items-center justify-between pt-2.5 border-t-2 border-slate-700 text-base font-extrabold">
+            <span class="text-white">ESTIMASI LABA / RUGI BERSIH (Net Profit)</span>
+            <span id="plNetProfit" class="text-emerald-400">Rp 0</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2 pt-2 text-[11px] text-center">
+            <div class="bg-slate-900 p-2 rounded-xl border border-slate-800">
+              <span class="text-slate-400 block">Net Profit Margin</span>
+              <strong id="plMarginRatio" class="text-emerald-400 text-xs">0%</strong>
+            </div>
+            <div class="bg-slate-900 p-2 rounded-xl border border-slate-800">
+              <span class="text-slate-400 block">Rasio HPP Bahan Baku</span>
+              <strong id="plCogsRatio" class="text-amber-400 text-xs">0%</strong>
+            </div>
+            <div class="bg-slate-900 p-2 rounded-xl border border-slate-800">
+              <span class="text-slate-400 block">ROI Operasional</span>
+              <strong id="plRoiRatio" class="text-sky-400 text-xs">0%</strong>
+            </div>
+          </div>
+        </div>
+        <!-- Tabel Riwayat Transaksi Keuangan -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-bold uppercase text-slate-400">Rincian Transaksi Tercatat</span>
+            <span id="finCountLabel" class="text-slate-400">0 Transaksi</span>
+          </div>
+          <div class="overflow-x-auto max-h-60 overflow-y-auto border border-slate-800 rounded-xl">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-950 sticky top-0 border-b border-slate-800 text-slate-400">
+                <tr>
+                  <th class="py-2.5 px-3">Tanggal</th>
+                  <th class="py-2.5 px-3">Jenis & Kategori</th>
+                  <th class="py-2.5 px-3">Rincian / Metode</th>
+                  <th class="py-2.5 px-3 text-right">Nominal</th>
+                  <th class="py-2.5 px-2 text-center">Hapus</th>
+                </tr>
+              </thead>
+              <tbody id="tableFinanceBody" class="divide-y divide-slate-800/60 bg-slate-900/60"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+    <!-- BAGIAN 2: PENGATURAN ACARA RESEPSI & HARDWARE -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
+        <h2 class="text-lg font-bold text-white flex items-center gap-2">
+          <i class="fa-solid fa-rings-wedding text-amber-400"></i> Pengaturan Acara Resepsi Aktif
+        </h2>
+        <div class="space-y-3 text-sm">
+          <div>
+            <label class="text-slate-400 block mb-1">Nama Pasangan Pengantin / Event</label>
+            <input id="evNama" type="text" value="Rama & Shinta" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-white">
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-slate-400 block mb-1">Tanggal Acara</label>
+              <input id="evTgl" type="date" value="2026-11-14" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-white">
+            </div>
+            <div>
+              <label class="text-slate-400 block mb-1">Kuota Kertas</label>
+              <input id="evKuota" type="number" value="200" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-white">
+            </div>
+          </div>
+          <div>
+            <label class="text-slate-400 block mb-1">Lokasi Gedung / Venue</label>
+            <input id="evLokasi" type="text" value="Grand Ballroom Bali" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-white">
+          </div>
+          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+            <label class="text-slate-300 font-semibold block text-xs">Logo Brand / Screensaver (Ambil dari Galeri)</label>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="triggerGalleryLogoPicker(event)" class="flex-1 py-2 px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-bold text-xs flex items-center justify-center gap-1.5 transition">
+                <i class="fa-solid fa-images"></i> Pilih Logo dari Galeri
+              </button>
+              <button type="button" onclick="resetBrandLogoToDefault()" class="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs border border-slate-700 transition" title="Kembalikan ke Logo Bawaan">
+                Reset Logo
+              </button>
+            </div>
+          </div>
+          <button onclick="handleSaveEvent()" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-3 rounded-xl transition">
+            Simpan & Perbarui Teks di Semua Frame
+          </button>
+        </div>
+      </div>
+      <div class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
+        <h2 class="text-lg font-bold text-white flex items-center gap-2">
+          <i class="fa-solid fa-plug text-amber-400"></i> Konfigurasi Kamera, Canva & Printer
+        </h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+          <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
+            <div class="font-bold text-amber-400"><i class="fa-solid fa-video mr-1"></i> Pairing Kamera (iPad, DSLR, Laptop):</div>
+            <div class="flex gap-2">
+              <select id="videoDeviceSelect" class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"></select>
+              <button onclick="openCameraPairingModal(event)" class="px-3 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl text-xs font-extrabold">Pair</button>
+            </div>
+            <p class="text-xs text-slate-400">Mendukung Kamera iPad, Webcam Laptop, HDMI Capture Card, dan Canon/Nikon Webcam Utility.</p>
+          </div>
+          <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
+            <div class="font-bold text-emerald-400"><i class="fa-solid fa-print mr-1"></i> Pengaturan Printer (Bluetooth, Wi-Fi / AirPrint & Kiosk):</div>
+            <p class="text-xs text-slate-400">Gunakan <strong>Printer Wi-Fi / AirPrint</strong> (dialog cetak sistem untuk iPad, HP, Laptop), <strong>Bluetooth</strong> untuk printer thermal/portable, atau Chrome <code>--kiosk-printing</code>.</p>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="connectThermalPrinter()" id="btnConnectBt" class="px-3 py-2 bg-sky-500/20 text-sky-400 border border-sky-500/30 rounded-xl text-xs font-semibold">
+                <i class="fa-brands fa-bluetooth mr-1"></i> Printer Bluetooth
+              </button>
+              <button onclick="testWifiPrinter()" class="px-3 py-2 bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 rounded-xl text-xs font-semibold">
+                <i class="fa-solid fa-wifi mr-1"></i> Test Wi-Fi / AirPrint
+              </button>
+              <a href="https://www.canva.com" target="_blank" class="px-3 py-2 bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 rounded-xl text-xs font-semibold">
+                Buka Canva Studio <i class="fa-solid fa-arrow-up-right-from-square ml-1"></i>
+              </a>
+            </div>
+          </div>
+        </div>
+        <div class="pt-2">
+          <h3 class="text-xs font-bold uppercase text-slate-400 mb-2">Daftar Proyek Tersimpan</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead>
+                <tr class="border-b border-slate-800 text-slate-400">
+                  <th class="py-2">Pengantin</th>
+                  <th class="py-2">Tanggal & Lokasi</th>
+                  <th class="py-2">Sisa Kertas</th>
+                  <th class="py-2">Status</th>
+                </tr>
+              </thead>
+              <tbody id="tableEventsBody" class="divide-y divide-slate-800/60"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+  <!-- ===================================================================== -->
+  <!-- JAVASCRIPT ENGINE UTAMA                                               -->
+  <!-- ===================================================================== -->
+  <script>
+    // Tempelkan URL Web App Google Apps Script Anda di bawah ini untuk hosting di GitHub Pages
+    // Contoh: 'https://script.google.com/macros/s/AKfycb.../exec'
+    const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbzVqk6xYqUs3MH_22-Rs--FLYFA4R8kLIpZw4dB6axIt3v56w44fbJ7cjOE-I_BZJIA/exec';
+
+    async function callGasApi(action, payload = {}) {
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        return new Promise((resolve, reject) => {
+          const runner = google.script.run
+            .withSuccessHandler(resolve)
+            .withFailureHandler(reject);
+          if (action === 'getInitialDatabaseData') runner.getInitialDatabaseData();
+          else if (action === 'saveTemplate') runner.saveTemplate(payload);
+          else if (action === 'saveMediaAsset') runner.saveMediaAsset(payload);
+          else if (action === 'saveFinance') runner.saveFinance(payload);
+          else if (action === 'deleteFinanceRow') runner.deleteFinanceRow(payload.trxId || payload);
+          else if (action === 'saveOrUpdateEvent') runner.saveOrUpdateEvent(payload);
+          else if (action === 'updateEventPaperQuota') runner.updateEventPaperQuota(payload.eventId, payload.newQuota);
+          else if (action === 'uploadPhotoSession') runner.uploadPhotoSession(payload);
+          else reject(new Error('Unknown GAS action: ' + action));
+        });
+      }
+      if (!GAS_API_URL) {
+        throw new Error('GAS_API_URL belum diisi.');
+      }
+      const res = await fetch(GAS_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action, payload })
+      });
+      return await res.json();
+    }
+
+    const PAPER_STANDARDS = {
+      '4R_PORTRAIT': {
+        width: 1200,
+        height: 1800,
+        label: '4R Portrait (4x6" • 1200x1800px)',
+        shortLabel: '4R Portrait',
+        slots: {
+          1: [{ x: 90, y: 150, w: 1020, h: 1360 }],
+          2: [
+            { x: 120, y: 130, w: 960, h: 720 },
+            { x: 120, y: 890, w: 960, h: 720 }
+          ],
+          3: [
+            { x: 80,  y: 130, w: 1040, h: 740 },
+            { x: 80,  y: 910, w: 500,  h: 680 },
+            { x: 620, y: 910, w: 500,  h: 680 }
+          ],
+          4: [
+            { x: 80,  y: 140, w: 500, h: 680 },
+            { x: 620, y: 140, w: 500, h: 680 },
+            { x: 80,  y: 860, w: 500, h: 680 },
+            { x: 620, y: 860, w: 500, h: 680 }
+          ]
+        }
+      },
+      '4R_LANDSCAPE': {
+        width: 1800,
+        height: 1200,
+        label: '4R Landscape (6x4" • 1800x1200px)',
+        shortLabel: '4R Landscape',
+        slots: {
+          1: [{ x: 150, y: 100, w: 1500, h: 880 }],
+          2: [
+            { x: 90,  y: 160, w: 780, h: 780 },
+            { x: 930, y: 160, w: 780, h: 780 }
+          ],
+          3: [
+            { x: 80,   y: 120, w: 960, h: 860 },
+            { x: 1080, y: 120, w: 640, h: 410 },
+            { x: 1080, y: 570, w: 640, h: 410 }
+          ],
+          4: [
+            { x: 110, y: 100, w: 760, h: 440 },
+            { x: 930, y: 100, w: 760, h: 440 },
+            { x: 110, y: 570, w: 760, h: 440 },
+            { x: 930, y: 570, w: 760, h: 440 }
+          ]
+        }
+      },
+      'STRIP_2X6': {
+        width: 600,
+        height: 1800,
+        label: 'Photostrip 2x6" (600x1800px • Standar Strip)',
+        shortLabel: 'Strip 2x6"',
+        slots: {
+          1: [{ x: 50, y: 150, w: 500, h: 1300 }],
+          2: [
+            { x: 50, y: 150, w: 500, h: 640 },
+            { x: 50, y: 830, w: 500, h: 640 }
+          ],
+          3: [
+            { x: 50, y: 130,  w: 500, h: 440 },
+            { x: 50, y: 605,  w: 500, h: 440 },
+            { x: 50, y: 1080, w: 500, h: 440 }
+          ],
+          4: [
+            { x: 55, y: 110,  w: 490, h: 335 },
+            { x: 55, y: 470,  w: 490, h: 335 },
+            { x: 55, y: 830,  w: 490, h: 335 },
+            { x: 55, y: 1190, w: 490, h: 335 }
+          ]
+        }
+      }
+    };
+    function getFrameDimensionAndSlots(frame) {
+      const paperType = frame.paperType || '4R_PORTRAIT';
+      const spec = PAPER_STANDARDS[paperType] || PAPER_STANDARDS['4R_PORTRAIT'];
+      const slots = frame.customSlots || spec.slots[frame.shots] || spec.slots[3];
+      return {
+        width: spec.width,
+        height: spec.height,
+        label: spec.label,
+        shortLabel: spec.shortLabel,
+        paperType: paperType,
+        slots: slots
+      };
+    }
+    const FRAME_CATALOG = [
+      {
+        id: 'FRM-01',
+        name: '1. Royal Arch Portrait',
+        shots: 1,
+        paperType: '4R_PORTRAIT',
+        desc: '1 Foto • 4R Portrait (1200x1800px)',
+        bgStart: '#0f172a', bgEnd: '#1e293b',
+        borderCol: '#fbbf24', textCol: '#fde68a', subCol: '#94a3b8',
+        accent: 'GOLD_CORNER'
+      },
+      {
+        id: 'FRM-02',
+        name: '2. Minimalist White Wide',
+        shots: 1,
+        paperType: '4R_LANDSCAPE',
+        desc: '1 Foto • 4R Landscape (1800x1200px)',
+        bgStart: '#ffffff', bgEnd: '#f1f5f9',
+        borderCol: '#0f172a', textCol: '#0f172a', subCol: '#475569',
+        accent: 'MINIMAL_LINE'
+      },
+      {
+        id: 'FRM-03',
+        name: '3. Blush Rose Duo 4R',
+        shots: 2,
+        paperType: '4R_PORTRAIT',
+        desc: '2 Foto 4:3 • 4R Portrait (1200x1800px)',
+        bgStart: '#fff1f2', bgEnd: '#ffe4e6',
+        borderCol: '#f43f5e', textCol: '#881337', subCol: '#be123c',
+        accent: 'FLORAL_DOTS'
+      },
+      {
+        id: 'FRM-04',
+        name: '4. Midnight Velvet Postcard',
+        shots: 2,
+        paperType: '4R_LANDSCAPE',
+        desc: '2 Foto • 4R Landscape (1800x1200px)',
+        bgStart: '#090d16', bgEnd: '#1e1b4b',
+        borderCol: '#a78bfa', textCol: '#ede9fe', subCol: '#a5b4fc',
+        accent: 'STARS'
+      },
+      {
+        id: 'FRM-05',
+        name: '5. Champagne Luxury Strip',
+        shots: 3,
+        paperType: 'STRIP_2X6',
+        desc: '3 Foto • Standar Strip 2x6" (600x1800px)',
+        bgStart: '#18181b', bgEnd: '#27272a',
+        borderCol: '#f59e0b', textCol: '#fef08a', subCol: '#d4d4d8',
+        accent: 'GOLD_CORNER'
+      },
+      {
+        id: 'FRM-06',
+        name: '6. Emerald Botanical 4R',
+        shots: 3,
+        paperType: '4R_PORTRAIT',
+        desc: '3 Foto • 4R Collage (1200x1800px)',
+        bgStart: '#022c22', bgEnd: '#064e3b',
+        borderCol: '#34d399', textCol: '#ecfdf5', subCol: '#6ee7b7',
+        accent: 'GOLD_CORNER'
+      },
+      {
+        id: 'FRM-07',
+        name: '7. Classic Retro Film Strip',
+        shots: 3,
+        paperType: 'STRIP_2X6',
+        desc: '3 Foto • Standar Strip 2x6" (600x1800px)',
+        bgStart: '#fafaf9', bgEnd: '#e7e5e4',
+        borderCol: '#292524', textCol: '#1c1917', subCol: '#57534e',
+        accent: 'FILM_STRIP'
+      },
+      {
+        id: 'FRM-08',
+        name: '8. Diamond Grid Quartet 4R',
+        shots: 4,
+        paperType: '4R_PORTRAIT',
+        desc: '4 Foto Grid 2x2 • 4R (1200x1800px)',
+        bgStart: '#0f172a', bgEnd: '#31102f',
+        borderCol: '#f472b6', textCol: '#fce7f3', subCol: '#f9a8d4',
+        accent: 'STARS'
+      },
+      {
+        id: 'FRM-09',
+        name: '9. Terracotta Boho Strip',
+        shots: 4,
+        paperType: 'STRIP_2X6',
+        desc: '4 Foto • Standar Strip 2x6" (600x1800px)',
+        bgStart: '#431407', bgEnd: '#7c2d12',
+        borderCol: '#fdba74', textCol: '#ffedd5', subCol: '#fed7aa',
+        accent: 'GOLD_CORNER'
+      },
+      {
+        id: 'FRM-10',
+        name: '10. Pure Pearl Wide Quartet',
+        shots: 4,
+        paperType: '4R_LANDSCAPE',
+        desc: '4 Foto Grid • 4R Landscape (1800x1200px)',
+        bgStart: '#f8fafc', bgEnd: '#e2e8f0',
+        borderCol: '#64748b', textCol: '#0f172a', subCol: '#475569',
+        accent: 'MINIMAL_LINE'
+      }
+    ];
+    const PHOTO_FILTERS = [
+      { id: 'normal',    name: 'Natural',      badge: 'Original',   css: 'none' },
+      { id: 'bw',        name: 'B&W Classic',  badge: 'Monochrome', css: 'grayscale(100%) contrast(112%)' },
+      { id: 'vintage',   name: 'Warm Vintage', badge: 'Nostalgic',  css: 'sepia(38%) contrast(105%) brightness(104%)' },
+      { id: 'glow',      name: 'Bright Glow',  badge: 'Soft Skin',  css: 'brightness(112%) contrast(104%) saturate(118%)' },
+      { id: 'rosegold',  name: 'Rose Tint',    badge: 'Romantic',   css: 'sepia(22%) hue-rotate(315deg) saturate(135%) brightness(105%)' },
+      { id: 'cinema',    name: 'Cool Cinema',  badge: 'Modern',     css: 'contrast(115%) saturate(90%) hue-rotate(185deg) sepia(12%)' },
+      { id: 'matte',     name: 'Retro Matte',  badge: 'Film Look',  css: 'contrast(92%) brightness(108%) saturate(85%) sepia(15%)' },
+      { id: 'drama',     name: 'High Drama',   badge: 'Bold B&W',   css: 'grayscale(100%) contrast(140%) brightness(95%)' }
+    ];
+    let appData = {
+      events: [
+        {
+          Event_ID: 'EVT-001',
+          Nama_Pengantin: 'Rama & Shinta',
+          Tgl_Acara: '2026-11-14',
+          Lokasi: 'Grand Ballroom Bali',
+          Kuota_Kertas: 200,
+          Drive_Folder_ID: 'LOCAL_ONLY'
+        }
+      ],
+      finance: [
+        {
+          id: 'TRX-101',
+          date: '2026-11-10',
+          eventId: 'EVT-001',
+          type: 'CLIENT_PAYMENT',
+          category: 'DP Booking Paket Photobooth',
+          amount: 1500000,
+          method: 'Transfer Bank (Lunas)',
+          notes: 'DP 50% Paket Unlimited 4R Wedding Rama & Shinta'
+        },
+        {
+          id: 'TRX-102',
+          date: '2026-11-14',
+          eventId: 'EVT-001',
+          type: 'CLIENT_PAYMENT',
+          category: 'Pelunasan Paket Resepsi',
+          amount: 2000000,
+          method: 'Transfer Bank (Lunas)',
+          notes: 'Pelunasan H-0 Acara Grand Ballroom'
+        },
+        {
+          id: 'TRX-103',
+          date: '2026-11-12',
+          eventId: 'EVT-001',
+          type: 'RAW_MATERIAL',
+          category: 'Kertas Foto & Ribbon Roll (4R)',
+          amount: 650000,
+          method: 'Transfer Bank (Lunas)',
+          notes: '1 Roll Kertas + Ribbon DNP + 200 Photo Frame Paper Sleeve'
+        },
+        {
+          id: 'TRX-104',
+          date: '2026-11-14',
+          eventId: 'EVT-001',
+          type: 'OPERATIONAL',
+          category: 'Fee Operator & Kru Photobooth',
+          amount: 450000,
+          method: 'Tunai / Cash (Lunas)',
+          notes: 'Fee 2 Kru Operator + Bensin Mobil Box'
+        }
+      ]
+    };
+    const FINANCE_CATEGORIES = {
+      'CLIENT_PAYMENT': [
+        'DP Booking Paket Photobooth',
+        'Pelunasan Paket Resepsi',
+        'Biaya Tambahan / Extra Hours (Add-on)',
+        'Cetak Tambahan / Extra Print Quota',
+        'Pendapatan Sponsor / Event Corporate'
+      ],
+      'RAW_MATERIAL': [
+        'Kertas Foto & Ribbon Roll (4R)',
+        'Tinta Printer Foto (Epson / Canon)',
+        'Amplop / Photo Paper Frame Sleeve',
+        'Aksesoris Magnet / Gantungan Foto',
+        'Bahan Baku Cetak Lainnya'
+      ],
+      'OPERATIONAL': [
+        'Fee Operator & Kru Photobooth',
+        'Transportasi, BBM & Tol Lokasi',
+        'Sewa Properti / Backdrop / Lighting',
+        'Perawatan Kamera & Servis Printer',
+        'Biaya Langganan Canva Pro & Internet',
+        'Biaya Operasional & Konsumsi Kru'
+      ]
+    };
+    let currentFinanceInputType = 'CLIENT_PAYMENT';
+    let activeEvent = appData.events[0];
+    let activeCategoryFilter = 'ALL';
+    let generatedFrameCache = {};
+    let selectedFrame = FRAME_CATALOG[4];
+    let capturedPhotos = [];
+    let currentFilterObj = PHOTO_FILTERS[0];
+    let currentSessionId = 'SES-000000';
+    let currentSessionUrl = 'https://drive.google.com';
+    let videoStream = null;
+    let isBoothUIVisible = false;
+    let uiAutoHideTimer = null;
+    let isCameraCoverMode = true;
+    let preferredFacingMode = 'user';
+    let isManualMirrored = true;
+    let directWebAppUrl = '';
+    let photoGalleryItems = [];
+    const DB_NAME = 'LuminaBoothPersistentDB';
+    const DB_VERSION = 2;
+    let idbInstance = null;
+    function openAppIndexedDB() {
+      return new Promise((resolve) => {
+        if (idbInstance) return resolve(idbInstance);
+        if (!window.indexedDB) return resolve(null);
+        try {
+          const req = window.indexedDB.open(DB_NAME, DB_VERSION);
+          req.onupgradeneeded = (e) => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains('custom_frames')) {
+              db.createObjectStore('custom_frames', { keyPath: 'id' });
+            }
+            if (!db.objectStoreNames.contains('photo_gallery')) {
+              db.createObjectStore('photo_gallery', { keyPath: 'sessionId' });
+            }
+            if (!db.objectStoreNames.contains('app_settings')) {
+              db.createObjectStore('app_settings', { keyPath: 'key' });
+            }
+          };
+          req.onsuccess = (e) => {
+            idbInstance = e.target.result;
+            resolve(idbInstance);
+          };
+          req.onerror = () => resolve(null);
+        } catch (err) {
+          resolve(null);
+        }
+      });
+    }
+    async function saveBrandLogoToStorage(dataUrl) {
+      const db = await openAppIndexedDB();
+      if (!db) return;
+      try {
+        const tx = db.transaction('app_settings', 'readwrite');
+        tx.objectStore('app_settings').put({ key: 'brand_logo', dataUrl: dataUrl });
+      } catch (e) {}
+    }
+    async function loadSavedBrandLogoFromStorage() {
+      const db = await openAppIndexedDB();
+      if (!db) return;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction('app_settings', 'readonly');
+          const req = tx.objectStore('app_settings').get('brand_logo');
+          req.onsuccess = () => {
+            const res = req.result;
+            if (res && res.dataUrl) {
+              applyBrandLogoDataUrl(res.dataUrl);
+            }
+            resolve();
+          };
+          req.onerror = () => resolve();
+        } catch (e) {
+          resolve();
+        }
+      });
+    }
+    function applyBrandLogoDataUrl(dataUrl) {
+      const customImg = document.getElementById('customBrandLogoImg');
+      const defaultSvg = document.getElementById('defaultBldtLogoSvg');
+      if (customImg && defaultSvg) {
+        if (dataUrl) {
+          customImg.src = dataUrl;
+          customImg.classList.remove('hidden');
+          defaultSvg.classList.add('hidden');
+        } else {
+          customImg.src = '';
+          customImg.classList.add('hidden');
+          defaultSvg.classList.remove('hidden');
+        }
+      }
+    }
+    function triggerGalleryLogoPicker(e) {
+      if (e) e.stopPropagation();
+      const input = document.getElementById('galleryLogoFileInput');
+      if (input) {
+        input.value = '';
+        input.click();
+      }
+    }
+    async function resetBrandLogoToDefault() {
+      applyBrandLogoDataUrl('');
+      await saveBrandLogoToStorage('');
+      showToast('Logo dikembalikan ke bawaan (bldt captures).', 'info');
+    }
+    async function saveCustomFrameToStorage(frameObj) {
+      const db = await openAppIndexedDB();
+      if (!db) return;
+      try {
+        const record = {
+          id: frameObj.id,
+          name: frameObj.name,
+          shots: frameObj.shots,
+          paperType: frameObj.paperType,
+          desc: frameObj.desc,
+          blendMode: frameObj.blendMode || 'AUTO_CUTOUT',
+          rawDataUrl: frameObj.rawDataUrl || (frameObj.rawCustomImgObj ? frameObj.rawCustomImgObj.src : ''),
+          createdAt: frameObj.createdAt || Date.now()
+        };
+        const tx = db.transaction('custom_frames', 'readwrite');
+        tx.objectStore('custom_frames').put(record);
+      } catch (e) {
+        console.warn('Gagal menyimpan frame ke storage:', e);
+      }
+    }
+    async function deleteCustomFrameFromStorage(frameId, e) {
+      if (e) e.stopPropagation();
+      const db = await openAppIndexedDB();
+      if (db) {
+        try {
+          const tx = db.transaction('custom_frames', 'readwrite');
+          tx.objectStore('custom_frames').delete(frameId);
+        } catch (err) {}
+      }
+      const idx = FRAME_CATALOG.findIndex(f => f.id === frameId);
+      if (idx !== -1) {
+        FRAME_CATALOG.splice(idx, 1);
+      }
+      if (selectedFrame && selectedFrame.id === frameId) {
+        selectedFrame = FRAME_CATALOG[0];
+        selectFrameById(selectedFrame.id);
+      } else {
+        renderFrameCatalogGrid();
+      }
+      showToast('Frame custom dihapus dari aplikasi.', 'info');
+    }
+    async function loadSavedCustomFramesFromStorage() {
+      const db = await openAppIndexedDB();
+      if (!db) return;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction('custom_frames', 'readonly');
+          const req = tx.objectStore('custom_frames').getAll();
+          req.onsuccess = () => {
+            const list = req.result || [];
+            list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+            let loadedCount = 0;
+            if (list.length === 0) return resolve();
+            list.forEach(item => {
+              if (FRAME_CATALOG.some(f => f.id === item.id)) {
+                loadedCount++;
+                if (loadedCount === list.length) resolve();
+                return;
+              }
+              const img = new Image();
+              img.onload = () => {
+                const restoredFrame = {
+                  id: item.id,
+                  name: item.name,
+                  shots: Number(item.shots) || 3,
+                  paperType: item.paperType || '4R_PORTRAIT',
+                  desc: item.desc || 'Custom Frame Tersimpan',
+                  isCustom: true,
+                  blendMode: item.blendMode || 'AUTO_CUTOUT',
+                  rawDataUrl: item.rawDataUrl,
+                  rawCustomImgObj: img,
+                  processedOverlayImg: img,
+                  customImgObj: img,
+                  createdAt: item.createdAt
+                };
+                FRAME_CATALOG.unshift(restoredFrame);
+                buildSmartCustomOverlay(restoredFrame);
+                loadedCount++;
+                if (loadedCount === list.length) {
+                  renderFrameCatalogGrid();
+                  resolve();
+                }
+              };
+              img.onerror = () => {
+                loadedCount++;
+                if (loadedCount === list.length) resolve();
+              };
+              img.src = item.rawDataUrl;
+            });
+          };
+          req.onerror = () => resolve();
+        } catch (err) {
+          resolve();
+        }
+      });
+    }
+    async function savePhotoToGalleryStorage(item) {
+      const existingIdx = photoGalleryItems.findIndex(g => g.sessionId === item.sessionId);
+      if (existingIdx !== -1) {
+        photoGalleryItems[existingIdx] = item;
+      } else {
+        photoGalleryItems.unshift(item);
+      }
+      updateGalleryBadgesUI();
+      const db = await openAppIndexedDB();
+      if (!db) return;
+      try {
+        const tx = db.transaction('photo_gallery', 'readwrite');
+        tx.objectStore('photo_gallery').put(item);
+      } catch (e) {}
+    }
+    async function loadSavedGalleryFromStorage() {
+      const db = await openAppIndexedDB();
+      if (!db) return;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction('photo_gallery', 'readonly');
+          const req = tx.objectStore('photo_gallery').getAll();
+          req.onsuccess = () => {
+            const items = req.result || [];
+            items.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+            photoGalleryItems = items;
+            updateGalleryBadgesUI();
+            resolve();
+          };
+          req.onerror = () => resolve();
+        } catch (e) {
+          resolve();
+        }
+      });
+    }
+    function updateGalleryBadgesUI() {
+      const count = photoGalleryItems.length;
+      const badgeModal = document.getElementById('galleryTotalBadge');
+      if (badgeModal) badgeModal.innerText = `${count} Foto`;
+      const floatBadge = document.getElementById('floatingGalleryCount');
+      if (floatBadge) {
+        floatBadge.innerText = count;
+        floatBadge.classList.toggle('hidden', count === 0);
+      }
+    }
+    function openGalleryModal(e) {
+      if (e) e.stopPropagation();
+      renderGalleryGrid();
+      const modal = document.getElementById('galleryModal');
+      if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+    }
+    function closeGalleryModal() {
+      const modal = document.getElementById('galleryModal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+    function renderGalleryGrid() {
+      const grid = document.getElementById('galleryGridContainer');
+      const emptyState = document.getElementById('galleryEmptyState');
+      if (!grid || !emptyState) return;
+      updateGalleryBadgesUI();
+      if (photoGalleryItems.length === 0) {
+        emptyState.classList.remove('hidden');
+        grid.innerHTML = '';
+        return;
+      }
+      emptyState.classList.add('hidden');
+      grid.innerHTML = photoGalleryItems.map(item => `
+        <div class="bg-slate-950 border border-slate-800 hover:border-amber-500/50 rounded-2xl p-2.5 flex flex-col justify-between transition group shadow-lg">
+          <div>
+            <div class="relative aspect-[2/3] rounded-xl overflow-hidden bg-slate-900 mb-2 flex items-center justify-center p-1">
+              <img src="${item.dataUrl}" alt="${item.sessionId}" class="max-w-full max-h-full object-contain group-hover:scale-105 transition">
+              <span class="absolute top-1.5 left-1.5 px-2 py-0.5 rounded bg-black/75 text-[9px] font-bold text-amber-300 border border-amber-500/30">
+                ${item.shortLabel || '4R'}
+              </span>
+              <button onclick="deleteSingleGalleryPhoto('${item.sessionId}', event)" class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/75 hover:bg-rose-600 text-slate-300 hover:text-white text-[10px] flex items-center justify-center transition" title="Hapus Foto Ini">
+                <i class="fa-solid fa-trash-can"></i>
+              </button>
+            </div>
+            <div class="px-1">
+              <div class="text-xs font-bold text-white truncate">${item.coupleName || 'Wedding Reception'}</div>
+              <div class="text-[10px] text-slate-400 truncate">${item.frameName || 'Frame'} • ${item.filterName || 'Natural'}</div>
+              <div class="text-[9px] text-slate-500 font-mono mt-0.5">${item.timeString || ''}</div>
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5 mt-2.5 pt-2 border-t border-slate-800/80">
+            <button onclick="downloadGalleryItem('${item.sessionId}')" class="py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 text-[10px] font-bold flex items-center justify-center gap-1" title="Unduh Foto">
+              <i class="fa-solid fa-download"></i> <span>Save</span>
+            </button>
+            <button onclick="printGalleryItem('${item.sessionId}')" class="py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-[10px] font-bold flex items-center justify-center gap-1" title="Cetak Ulang">
+              <i class="fa-solid fa-print"></i> <span>Print</span>
+            </button>
+            <button onclick="showQrForGalleryItem('${item.sessionId}')" class="py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-[10px] font-bold flex items-center justify-center gap-1" title="Scan QR">
+              <i class="fa-solid fa-qrcode"></i> <span>QR</span>
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+    function downloadGalleryItem(sessionId) {
+      const found = photoGalleryItems.find(g => g.sessionId === sessionId);
+      if (!found) return;
+      if (found.isCloudOnly && found.downloadUrl) {
+        window.open(found.downloadUrl, '_blank');
+        showToast('Membuka file gambar dari Google Drive...', 'info');
+        return;
+      }
+      const link = document.createElement('a');
+      link.download = `Photobooth_${(found.coupleName || 'Wedding').replace(/[^a-zA-Z0-9]/g, '_')}_${found.sessionId}.jpg`;
+      link.href = found.dataUrl;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      showToast('Foto dari galeri berhasil diunduh!', 'success');
+    }
+    function printGalleryItem(sessionId) {
+      const found = photoGalleryItems.find(g => g.sessionId === sessionId);
+      if (!found) return;
+      const printImg = document.getElementById('printableImage');
+      const printStyleEl = document.getElementById('dynamicPrintStyle');
+      if (found.paperType === '4R_LANDSCAPE') {
+        printStyleEl.innerHTML = '@media print { @page { margin: 0; size: 6in 4in; } }';
+      } else {
+        printStyleEl.innerHTML = '@media print { @page { margin: 0; size: 4in 6in; } }';
+      }
+      printImg.crossOrigin = 'anonymous';
+      printImg.onload = () => window.print();
+      printImg.src = found.dataUrl;
+      showToast('Mencetak foto dari galeri...', 'info');
+    }
+    function showQrForGalleryItem(sessionId) {
+      const found = photoGalleryItems.find(g => g.sessionId === sessionId);
+      if (!found) return;
+      currentSessionId = found.sessionId;
+      const shareData = found.downloadUrl || `${window.location.href}#session=${found.sessionId}&couple=${encodeURIComponent(found.coupleName || 'Wedding')}`;
+      const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=${encodeURIComponent(shareData)}`;
+      const modalQr = document.getElementById('modalQrImg');
+      if (modalQr) modalQr.src = qrApiUrl;
+      const modalCode = document.getElementById('modalSessionCode');
+      if (modalCode) modalCode.innerText = found.sessionId;
+      closeGalleryModal();
+      const qrModal = document.getElementById('qrModal');
+      if (qrModal) {
+        qrModal.classList.remove('hidden');
+        qrModal.classList.add('flex');
+      }
+    }
+    async function deleteSingleGalleryPhoto(sessionId, e) {
+      if (e) e.stopPropagation();
+      photoGalleryItems = photoGalleryItems.filter(g => g.sessionId !== sessionId);
+      const db = await openAppIndexedDB();
+      if (db) {
+        try {
+          const tx = db.transaction('photo_gallery', 'readwrite');
+          tx.objectStore('photo_gallery').delete(sessionId);
+        } catch (err) {}
+      }
+      renderGalleryGrid();
+      showToast('Foto dihapus dari galeri.', 'info');
+    }
+    async function clearAllGalleryPhotos() {
+      photoGalleryItems = [];
+      const db = await openAppIndexedDB();
+      if (db) {
+        try {
+          const tx = db.transaction('photo_gallery', 'readwrite');
+          tx.objectStore('photo_gallery').clear();
+        } catch (err) {}
+      }
+      renderGalleryGrid();
+      showToast('Seluruh galeri foto telah dibersihkan.', 'info');
+    }
+    function regenerateAllBuiltInFrames() {
+      const coupleName = activeEvent ? activeEvent.Nama_Pengantin : 'Rama & Shinta';
+      const subText = activeEvent ? `${activeEvent.Lokasi} • ${activeEvent.Tgl_Acara}` : 'The Wedding Celebration';
+      FRAME_CATALOG.forEach(frame => {
+        if (frame.isCustom && frame.customImgObj) return;
+        const spec = getFrameDimensionAndSlots(frame);
+        const W = spec.width;
+        const H = spec.height;
+        const slots = spec.slots;
+        const c = document.createElement('canvas');
+        c.width = W;
+        c.height = H;
+        const ctx = c.getContext('2d');
+        const grad = ctx.createLinearGradient(0, 0, W, H);
+        grad.addColorStop(0, frame.bgStart);
+        grad.addColorStop(1, frame.bgEnd);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, W, H);
+        const pad = frame.paperType === 'STRIP_2X6' ? 18 : 30;
+        ctx.strokeStyle = frame.borderCol;
+        ctx.lineWidth = frame.paperType === 'STRIP_2X6' ? 4 : 6;
+        ctx.strokeRect(pad, pad, W - pad * 2, H - pad * 2);
+        if (frame.accent === 'GOLD_CORNER') {
+          ctx.lineWidth = 2;
+          ctx.strokeRect(pad + 12, pad + 12, W - (pad + 12) * 2, H - (pad + 12) * 2);
+        } else if (frame.accent === 'FILM_STRIP') {
+          ctx.fillStyle = frame.borderCol;
+          for (let y = 60; y < H - 80; y += 52) {
+            ctx.fillRect(12, y, 20, 28);
+            ctx.fillRect(W - 32, y, 20, 28);
+          }
+        } else if (frame.accent === 'STARS') {
+          ctx.fillStyle = frame.borderCol;
+          for (let i = 0; i < 28; i++) {
+            const sx = (i * 173) % (W - 60) + 30;
+            const sy = (i * 317) % (H - 60) + 30;
+            ctx.beginPath();
+            ctx.arc(sx, sy, 3.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.globalCompositeOperation = 'destination-out';
+        slots.forEach(s => {
+          ctx.fillStyle = '#000';
+          ctx.fillRect(s.x, s.y, s.w, s.h);
+        });
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = frame.borderCol;
+        ctx.lineWidth = frame.paperType === 'STRIP_2X6' ? 4 : 6;
+        slots.forEach(s => {
+          ctx.strokeRect(s.x, s.y, s.w, s.h);
+        });
+        const isStrip = frame.paperType === 'STRIP_2X6';
+        ctx.fillStyle = frame.subCol;
+        ctx.font = `600 ${isStrip ? '16px' : '22px'} "Plus Jakarta Sans", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText('THE WEDDING OF', W / 2, isStrip ? 78 : 85);
+        ctx.fillStyle = frame.textCol;
+        ctx.font = `bold ${isStrip ? '38px' : '58px'} "Playfair Display", Georgia, serif`;
+        ctx.fillText(coupleName, W / 2, H - (isStrip ? 125 : 115));
+        ctx.fillStyle = frame.subCol;
+        ctx.font = `500 ${isStrip ? '17px' : '24px'} "Plus Jakarta Sans", sans-serif`;
+        ctx.fillText(subText, W / 2, H - (isStrip ? 82 : 68));
+        const img = new Image();
+        img.src = c.toDataURL('image/png');
+        generatedFrameCache[frame.id] = img;
+      });
+    }
+    function filterFrameCatalog(cat) {
+      activeCategoryFilter = cat;
+      document.querySelectorAll('.frame-cat-btn').forEach(btn => {
+        const isMatch = String(btn.dataset.cat) === String(cat);
+        btn.className = isMatch
+          ? 'frame-cat-btn px-2.5 py-1 rounded-xl text-[11px] font-bold bg-amber-500 text-slate-950 shadow'
+          : 'frame-cat-btn px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-slate-800 text-slate-300';
+      });
+      renderFrameCatalogGrid();
+    }
+    function renderFrameCatalogGrid() {
+      const grid = document.getElementById('frameCatalogGrid');
+      if (!grid) return;
+      const filtered = FRAME_CATALOG.filter(f => activeCategoryFilter === 'ALL' || f.shots === Number(activeCategoryFilter));
+      grid.innerHTML = filtered.map(f => {
+        const isSelected = selectedFrame && selectedFrame.id === f.id;
+        const imgObj = f.isCustom ? f.customImgObj : generatedFrameCache[f.id];
+        const thumbSrc = imgObj ? imgObj.src : '';
+        const spec = getFrameDimensionAndSlots(f);
+        return `
+          <div onclick="selectFrameById('${f.id}')" class="cursor-pointer group rounded-2xl p-2 transition border-2 flex flex-col justify-between snap-start ${isSelected ? 'bg-amber-500/20 border-amber-400 shadow-md' : 'bg-slate-950/80 border-slate-800 hover:border-slate-600'}">
+            <div class="relative aspect-[2/3] rounded-xl overflow-hidden bg-slate-900 mb-1.5 flex items-center justify-center p-1">
+              <img src="${thumbSrc}" alt="${f.name}" class="max-w-full max-h-full object-contain group-hover:scale-105 transition">
+              <span class="absolute top-1 left-1 px-1.5 py-0.5 rounded text-[8px] font-bold bg-slate-950/85 text-sky-400 border border-sky-500/30">
+                ${spec.shortLabel}
+              </span>
+              <span class="absolute top-1 right-1 px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-slate-950/85 text-amber-400 border border-amber-500/30">
+                ${f.shots}P
+              </span>
+              ${f.isCustom ? `
+                <button onclick="deleteCustomFrameFromStorage('${f.id}', event)" class="absolute bottom-1 right-1 w-6 h-6 rounded-full bg-black/80 hover:bg-rose-600 text-rose-300 hover:text-white text-[10px] flex items-center justify-center shadow" title="Hapus Frame Custom Ini">
+                  <i class="fa-solid fa-trash-can"></i>
+                </button>
+              ` : ''}
+            </div>
+            <div>
+              <div class="text-[11px] font-bold text-white truncate">${f.name}</div>
+              <div class="text-[9px] text-slate-400 truncate">${f.desc}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+      const statFr = document.getElementById('statTotalFrames');
+      if (statFr) statFr.innerText = FRAME_CATALOG.length;
+    }
+    function selectFrameById(frameId) {
+      const found = FRAME_CATALOG.find(f => f.id === frameId);
+      if (!found) return;
+      selectedFrame = found;
+      const spec = getFrameDimensionAndSlots(found);
+      const customBox = document.getElementById('customPoseSelectorBox');
+      if (found.isCustom) {
+        if (customBox) {
+          customBox.classList.remove('hidden');
+          customBox.classList.add('flex');
+        }
+        document.getElementById('customFramePoseCount').value = found.shots;
+        if (document.getElementById('customFramePaperType')) {
+          document.getElementById('customFramePaperType').value = found.paperType || '4R_PORTRAIT';
+        }
+        if (document.getElementById('customFrameBlendMode')) {
+          document.getElementById('customFrameBlendMode').value = found.blendMode || 'AUTO_CUTOUT';
+        }
+      } else if (customBox) {
+        customBox.classList.add('hidden');
+        customBox.classList.remove('flex');
+      }
+      document.getElementById('captureFrameNameLabel').innerText = `${found.name} (${spec.shortLabel})`;
+      renderFrameCatalogGrid();
+      closeRightDrawers();
+      renderCaptureThumbnailsPlaceholders(found.shots);
+      if (!document.getElementById('mainPhotoPreviewLayer').classList.contains('hidden')) {
+        renderFinalCompositeCanvas();
+      }
+      showToast(`Frame dipilih: ${found.name}`, 'success');
+    }
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      if (!container) return;
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-300',
+        error: 'bg-rose-950/95 border-rose-500/50 text-rose-300',
+        info: 'bg-slate-900/95 border-amber-500/50 text-amber-300'
+      };
+      toast.className = `px-4 py-3 rounded-2xl border backdrop-blur-md shadow-xl text-xs font-semibold flex items-center gap-2.5 transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.innerHTML = `<i class="fa-solid fa-circle-info"></i> <span>${message}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+    function isCameraStreamActive() {
+      return !!(videoStream && videoStream.getVideoTracks().some(t => t.readyState === 'live'));
+    }
+    function closeRightDrawers() {
+      const fDrawer = document.getElementById('drawerFramePanel');
+      const fltDrawer = document.getElementById('drawerFilterPanel');
+      if (fDrawer) {
+        fDrawer.classList.add('hidden');
+        fDrawer.classList.remove('flex');
+      }
+      if (fltDrawer) {
+        fltDrawer.classList.add('hidden');
+        fltDrawer.classList.remove('flex');
+      }
+    }
+    function toggleRightDrawer(type, e) {
+      if (e) e.stopPropagation();
+      resetUIAutoHideTimer();
+      const fDrawer = document.getElementById('drawerFramePanel');
+      const fltDrawer = document.getElementById('drawerFilterPanel');
+      if (type === 'frame') {
+        const isHidden = fDrawer.classList.contains('hidden');
+        closeRightDrawers();
+        if (isHidden) {
+          fDrawer.classList.remove('hidden');
+          fDrawer.classList.add('flex');
+        }
+      } else if (type === 'filter') {
+        const isHidden = fltDrawer.classList.contains('hidden');
+        closeRightDrawers();
+        if (isHidden) {
+          fltDrawer.classList.remove('hidden');
+          fltDrawer.classList.add('flex');
+          renderFilterButtonsWithPreview();
+        }
+      }
+    }
+    function setBoothUIVisibility(visible) {
+      isBoothUIVisible = visible;
+      const mockup = document.getElementById('boothMockupOverlay');
+      const screensaver = document.getElementById('screensaverOverlay');
+      const mainPreview = document.getElementById('mainPhotoPreviewLayer');
+      const isPreviewOpen = mainPreview && !mainPreview.classList.contains('hidden');
+      if (visible) {
+        if (mockup) {
+          mockup.classList.remove('opacity-0', 'pointer-events-none');
+          mockup.classList.add('opacity-100');
+        }
+        if (screensaver) {
+          screensaver.classList.add('opacity-0');
+          screensaver.classList.remove('opacity-100');
+        }
+        resetUIAutoHideTimer();
+      } else {
+        closeRightDrawers();
+        if (mockup) {
+          mockup.classList.add('opacity-0', 'pointer-events-none');
+          mockup.classList.remove('opacity-100');
+        }
+        if (screensaver && !isPreviewOpen) {
+          screensaver.classList.remove('opacity-0');
+          screensaver.classList.add('opacity-100');
+        }
+      }
+    }
+    function resetUIAutoHideTimer() {
+      if (uiAutoHideTimer) clearTimeout(uiAutoHideTimer);
+      uiAutoHideTimer = setTimeout(() => {
+        const mainPreview = document.getElementById('mainPhotoPreviewLayer');
+        const isPreviewOpen = mainPreview && !mainPreview.classList.contains('hidden');
+        if (!isPreviewOpen) {
+          setBoothUIVisibility(false);
+        }
+      }, 22000);
+    }
+    function handleBoothScreenTap(e) {
+      if (e && e.target && e.target.closest('.ui-interactive')) {
+        resetUIAutoHideTimer();
+        return;
+      }
+      if (!isCameraStreamActive()) {
+        startCameraStream(false);
+      }
+      setBoothUIVisibility(!isBoothUIVisible);
+    }
+    function activateBoothAndCameraFromScreensaver(e) {
+      if (e) e.stopPropagation();
+      if (!isCameraStreamActive()) {
+        startCameraStream(true);
+      }
+      setBoothUIVisibility(true);
+    }
+    function hideAllBoothUI(e) {
+      if (e) e.stopPropagation();
+      const mainPreview = document.getElementById('mainPhotoPreviewLayer');
+      if (mainPreview) mainPreview.classList.add('hidden');
+      setBoothUIVisibility(false);
+    }
+    function renderCaptureThumbnailsPlaceholders(totalShots) {
+      const poseTotalEl = document.getElementById('poseTotalText');
+      if (poseTotalEl) poseTotalEl.innerText = totalShots;
+    }
+    function detectPaperStandardFromAspect(w, h) {
+      const ratio = w / h;
+      if (ratio < 0.45) return 'STRIP_2X6';
+      if (ratio > 1.15) return '4R_LANDSCAPE';
+      return '4R_PORTRAIT';
+    }
+    function analyzeImageTransparency(img) {
+      const temp = document.createElement('canvas');
+      temp.width = 200;
+      temp.height = 300;
+      const tCtx = temp.getContext('2d');
+      tCtx.drawImage(img, 0, 0, 200, 300);
+      const data = tCtx.getImageData(0, 0, 200, 300).data;
+      let transparentPixels = 0;
+      const totalPixels = 200 * 300;
+      for (let i = 3; i < data.length; i += 16) {
+        if (data[i] < 180) transparentPixels++;
+      }
+      return (transparentPixels / (totalPixels / 4)) > 0.08;
+    }
+    function buildSmartCustomOverlay(frameObj) {
+      const spec = getFrameDimensionAndSlots(frameObj);
+      const W = spec.width;
+      const H = spec.height;
+      const slots = spec.slots;
+      const c = document.createElement('canvas');
+      c.width = W;
+      c.height = H;
+      const ctx = c.getContext('2d');
+      const rawImg = frameObj.rawCustomImgObj;
+      if (!rawImg) return;
+      ctx.drawImage(rawImg, 0, 0, W, H);
+      const mode = frameObj.blendMode || 'AUTO_CUTOUT';
+      if (mode === 'CHROMA_WHITE') {
+        const imgData = ctx.getImageData(0, 0, W, H);
+        const d = imgData.data;
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i] > 242 && d[i + 1] > 242 && d[i + 2] > 242) {
+            d[i + 3] = 0;
+          }
+        }
+        ctx.putImageData(imgData, 0, 0);
+      } else if (mode === 'AUTO_CUTOUT') {
+        ctx.globalCompositeOperation = 'destination-out';
+        slots.forEach(s => {
+          ctx.fillStyle = '#000000';
+          ctx.fillRect(s.x, s.y, s.w, s.h);
+        });
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+        ctx.lineWidth = spec.paperType === 'STRIP_2X6' ? 4 : 6;
+        slots.forEach(s => ctx.strokeRect(s.x, s.y, s.w, s.h));
+      }
+      const processedImg = new Image();
+      processedImg.onload = () => {
+        frameObj.processedOverlayImg = processedImg;
+        frameObj.customImgObj = processedImg;
+        renderFrameCatalogGrid();
+        if (!document.getElementById('mainPhotoPreviewLayer').classList.contains('hidden')) {
+          renderFinalCompositeCanvas();
+        }
+      };
+      processedImg.src = c.toDataURL('image/png');
+    }
+    function handleCustomFrameUploadModal(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const hasAlphaHole = analyzeImageTransparency(img);
+          const detectedMode = hasAlphaHole ? 'OVERLAY_PNG' : 'AUTO_CUTOUT';
+          const detectedPaper = detectPaperStandardFromAspect(img.width, img.height);
+          const paperInfo = PAPER_STANDARDS[detectedPaper];
+          const customId = 'FRM-CUSTOM-' + Date.now().toString().slice(-4);
+          const newCustomFrame = {
+            id: customId,
+            name: 'Custom: ' + file.name.replace(/\.[^/.]+$/, '').slice(0, 14),
+            shots: 3,
+            paperType: detectedPaper,
+            desc: `${paperInfo.shortLabel} • Tersimpan`,
+            isCustom: true,
+            blendMode: detectedMode,
+            rawDataUrl: ev.target.result,
+            rawCustomImgObj: img,
+            processedOverlayImg: img,
+            customImgObj: img,
+            createdAt: Date.now()
+          };
+          FRAME_CATALOG.unshift(newCustomFrame);
+          activeCategoryFilter = 'ALL';
+          buildSmartCustomOverlay(newCustomFrame);
+          saveCustomFrameToStorage(newCustomFrame);
+          if ((typeof google !== 'undefined' && google.script && google.script.run) || GAS_API_URL) {
+            const compressCanvas = document.createElement('canvas');
+            const scale = Math.min(1, 1200 / Math.max(img.width, img.height));
+            compressCanvas.width = Math.round(img.width * scale);
+            compressCanvas.height = Math.round(img.height * scale);
+            compressCanvas.getContext('2d').drawImage(img, 0, 0, compressCanvas.width, compressCanvas.height);
+            const compressedDataUrl = compressCanvas.toDataURL('image/png');
+            callGasApi('saveTemplate', {
+              eventId: activeEvent ? activeEvent.Event_ID : 'EVT-001',
+              namaFrame: newCustomFrame.name,
+              canvaUrl: 'LOCAL_CUSTOM',
+              frameDataUrl: compressedDataUrl,
+              layoutType: newCustomFrame.paperType,
+              slotCoordsJson: JSON.stringify({ shots: newCustomFrame.shots, blendMode: newCustomFrame.blendMode })
+            }).catch(err => console.warn('Gagal simpan template ke Sheets:', err));
+          }
+          selectFrameById(customId);
+          event.target.value = '';
+          showToast('Desain frame berhasil disimpan permanen di aplikasi!', 'success');
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+    function updateCustomFramePaperType(newPaperType) {
+      if (!selectedFrame || !selectedFrame.isCustom) return;
+      selectedFrame.paperType = newPaperType;
+      const spec = getFrameDimensionAndSlots(selectedFrame);
+      selectedFrame.desc = `${spec.shortLabel} • ${selectedFrame.shots} Pose`;
+      buildSmartCustomOverlay(selectedFrame);
+      saveCustomFrameToStorage(selectedFrame);
+      selectFrameById(selectedFrame.id);
+    }
+    function updateCustomFramePoseLayout(newShotCount) {
+      if (!selectedFrame || !selectedFrame.isCustom) return;
+      selectedFrame.shots = Number(newShotCount);
+      const spec = getFrameDimensionAndSlots(selectedFrame);
+      selectedFrame.desc = `${spec.shortLabel} • ${selectedFrame.shots} Pose`;
+      buildSmartCustomOverlay(selectedFrame);
+      saveCustomFrameToStorage(selectedFrame);
+      selectFrameById(selectedFrame.id);
+    }
+    function updateCustomFrameBlendMode(newMode) {
+      if (!selectedFrame || !selectedFrame.isCustom) return;
+      selectedFrame.blendMode = newMode;
+      buildSmartCustomOverlay(selectedFrame);
+      saveCustomFrameToStorage(selectedFrame);
+    }
+    async function runAutoCaptureSequence(e) {
+      if (e) e.stopPropagation();
+      const btn = document.getElementById('btnTriggerAuto');
+      if (btn) btn.disabled = true;
+      closeRightDrawers();
+      document.getElementById('mainPhotoPreviewLayer').classList.add('hidden');
+      capturedPhotos = [];
+      const totalShots = selectedFrame ? selectedFrame.shots : 3;
+      renderCaptureThumbnailsPlaceholders(totalShots);
+      for (let pose = 1; pose <= totalShots; pose++) {
+        const poseCounter = document.getElementById('poseCounterText');
+        if (poseCounter) poseCounter.innerText = pose;
+        await runCountdown(3);
+        triggerCameraFlash();
+        const imgObj = await grabSingleFrameFromVideo(pose);
+        capturedPhotos.push(imgObj);
+        renderCaptureThumbnailsPlaceholders(totalShots);
+        await new Promise(r => setTimeout(r, 650));
+      }
+      if (btn) btn.disabled = false;
+      showResultScreen();
+    }
+    async function retakeSinglePose(poseIndex, e) {
+      if (e) e.stopPropagation();
+      const totalShots = selectedFrame ? selectedFrame.shots : 3;
+      document.getElementById('mainPhotoPreviewLayer').classList.add('hidden');
+      const poseCounter = document.getElementById('poseCounterText');
+      if (poseCounter) poseCounter.innerText = poseIndex + 1;
+      showToast(`Bersiap foto ulang Pose #${poseIndex + 1}...`, 'info');
+      await runCountdown(3);
+      triggerCameraFlash();
+      const newImgObj = await grabSingleFrameFromVideo(poseIndex + 1);
+      capturedPhotos[poseIndex] = newImgObj;
+      renderCaptureThumbnailsPlaceholders(totalShots);
+      showResultScreen();
+    }
+    function retakeAllPhotos(e) {
+      if (e) e.stopPropagation();
+      runAutoCaptureSequence(e);
+    }
+    function runCountdown(seconds) {
+      return new Promise(resolve => {
+        const badge = document.getElementById('countdownBadge');
+        const numEl = document.getElementById('countdownNumber');
+        badge.classList.remove('hidden');
+        let count = seconds;
+        numEl.innerText = count;
+        const timer = setInterval(() => {
+          count--;
+          if (count > 0) {
+            numEl.innerText = count;
+          } else {
+            clearInterval(timer);
+            badge.classList.add('hidden');
+            resolve();
+          }
+        }, 850);
+      });
+    }
+    function triggerCameraFlash() {
+      const flash = document.getElementById('flashOverlay');
+      flash.classList.remove('camera-flash');
+      void flash.offsetWidth;
+      flash.classList.add('camera-flash');
+    }
+    function grabSingleFrameFromVideo(poseNumber) {
+      return new Promise(resolve => {
+        const video = document.getElementById('liveVideo');
+        const vw = (video && video.videoWidth > 0) ? video.videoWidth : 1280;
+        const vh = (video && video.videoHeight > 0) ? video.videoHeight : 960;
+        const tempCanvas = document.createElement('canvas');
+        tempCanvas.width = vw;
+        tempCanvas.height = vh;
+        const ctx = tempCanvas.getContext('2d');
+        if (video && video.readyState >= 2 && video.videoWidth > 0) {
+          if (isManualMirrored) {
+            ctx.translate(vw, 0);
+            ctx.scale(-1, 1);
+          }
+          ctx.drawImage(video, 0, 0, vw, vh);
+        } else {
+          const palettes = [
+            ['#1e293b', '#334155'],
+            ['#31102f', '#4c1d95'],
+            ['#064e3b', '#0f766e'],
+            ['#431407', '#7c2d12']
+          ];
+          const pal = palettes[(poseNumber - 1) % palettes.length];
+          const g = ctx.createLinearGradient(0, 0, vw, vh);
+          g.addColorStop(0, pal[0]);
+          g.addColorStop(1, pal[1]);
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, vw, vh);
+          ctx.fillStyle = '#fde68a';
+          ctx.font = 'bold 60px "Playfair Display", serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(`Pose #${poseNumber}`, vw / 2, vh / 2 - 10);
+          ctx.fillStyle = '#e2e8f0';
+          ctx.font = '500 28px "Plus Jakarta Sans", sans-serif';
+          ctx.fillText(activeEvent ? activeEvent.Nama_Pengantin : 'Rama & Shinta', vw / 2, vh / 2 + 45);
+        }
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.src = tempCanvas.toDataURL('image/jpeg', 0.92);
+      });
+    }
+    function handleTetherFilesSelected(e) {
+      const totalNeeded = selectedFrame ? selectedFrame.shots : 3;
+      const files = Array.from(e.target.files).slice(0, totalNeeded);
+      if (!files.length) return;
+      capturedPhotos = [];
+      let loaded = 0;
+      files.forEach((file, idx) => {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            capturedPhotos[idx] = img;
+            loaded++;
+            if (loaded === files.length) {
+              while (capturedPhotos.length < totalNeeded) {
+                capturedPhotos.push(capturedPhotos[capturedPhotos.length - 1]);
+              }
+              showResultScreen();
+            }
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+    function showResultScreen() {
+      currentSessionId = 'SES-' + Date.now().toString().slice(-6);
+      const previewLayer = document.getElementById('mainPhotoPreviewLayer');
+      if (previewLayer) previewLayer.classList.remove('hidden');
+      const btnReopen = document.getElementById('btnReopenPreview');
+      if (btnReopen) btnReopen.classList.remove('hidden');
+      setBoothUIVisibility(true);
+      renderFilterButtonsWithPreview();
+      renderIndividualPhotoReviews();
+      renderFinalCompositeCanvas();
+      updateInlineQrPreview();
+      adjustResponsiveViewportLayout();
+    }
+    function closeMainPhotoPreviewToCamera(e) {
+      if (e) e.stopPropagation();
+      document.getElementById('mainPhotoPreviewLayer').classList.add('hidden');
+    }
+    function reopenMainPhotoPreview(e) {
+      if (e) e.stopPropagation();
+      if (capturedPhotos.length > 0) {
+        document.getElementById('mainPhotoPreviewLayer').classList.remove('hidden');
+        renderFinalCompositeCanvas();
+      }
+    }
+    function renderFilterButtonsWithPreview() {
+      const grid = document.getElementById('filterSelectionGrid');
+      if (!grid) return;
+      const samplePhotoSrc = capturedPhotos[0] ? capturedPhotos[0].src : '';
+      grid.innerHTML = PHOTO_FILTERS.map(f => {
+        const isActive = currentFilterObj.id === f.id;
+        return `
+          <button onclick="selectPhotoFilter('${f.id}', event)" class="group p-2 rounded-2xl border-2 text-left transition flex items-center gap-2 ${isActive ? 'bg-amber-500/20 border-amber-400 shadow-md' : 'bg-slate-900 border-slate-800 hover:border-slate-700'}">
+            <div class="w-10 h-10 rounded-xl overflow-hidden bg-slate-800 shrink-0 border border-slate-700 flex items-center justify-center">
+              ${samplePhotoSrc ? `<img src="${samplePhotoSrc}" style="filter: ${f.css}" class="w-full h-full object-cover">` : `<i class="fa-solid fa-wand-magic-sparkles text-xs text-amber-400"></i>`}
+            </div>
+            <div class="overflow-hidden">
+              <div class="text-[11px] font-bold text-white truncate">${f.name}</div>
+              <div class="text-[9px] ${isActive ? 'text-amber-400 font-semibold' : 'text-slate-400'}">${f.badge}</div>
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+    function selectPhotoFilter(filterId, e) {
+      if (e) e.stopPropagation();
+      const found = PHOTO_FILTERS.find(f => f.id === filterId);
+      if (!found) return;
+      currentFilterObj = found;
+      const video = document.getElementById('liveVideo');
+      if (video) video.style.filter = found.css;
+      const badge = document.getElementById('activeFilterNameBadge');
+      if (badge) badge.innerText = `Filter: ${found.name}`;
+      renderFilterButtonsWithPreview();
+      renderIndividualPhotoReviews();
+      if (capturedPhotos.length > 0) {
+        renderFinalCompositeCanvas();
+      }
+    }
+    function renderIndividualPhotoReviews() {
+      const row = document.getElementById('individualPhotoReviewRow');
+      if (!row) return;
+      row.innerHTML = capturedPhotos.map((img, idx) => `
+        <div onclick="retakeSinglePose(${idx}, event)" class="cursor-pointer relative w-16 sm:w-20 aspect-[4/3] rounded-xl overflow-hidden border-2 border-slate-700 hover:border-amber-400 bg-slate-950 group shrink-0 transition" title="Klik untuk Retake Pose #${idx + 1}">
+          <img src="${img.src}" style="filter: ${currentFilterObj.css}" class="w-full h-full object-cover">
+          <span class="absolute bottom-0.5 left-1 bg-black/75 text-[9px] text-white px-1 rounded font-bold">#${idx + 1}</span>
+          <span class="absolute top-0.5 right-0.5 bg-amber-500 text-slate-950 text-[8px] font-extrabold px-1 rounded opacity-90 group-hover:scale-105">Retake</span>
+        </div>
+      `).join('');
+    }
+    function renderFinalCompositeCanvas() {
+      const canvas = document.getElementById('finalOutputCanvas');
+      if (!canvas || !selectedFrame) return;
+      const spec = getFrameDimensionAndSlots(selectedFrame);
+      canvas.width = spec.width;
+      canvas.height = spec.height;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.save();
+      ctx.filter = currentFilterObj.css;
+      spec.slots.forEach((slot, idx) => {
+        const photo = capturedPhotos[idx] || capturedPhotos[0];
+        if (photo) {
+          drawImageProp(ctx, photo, slot.x, slot.y, slot.w, slot.h);
+        }
+      });
+      ctx.restore();
+      const overlayImg = selectedFrame.isCustom
+        ? (selectedFrame.processedOverlayImg || selectedFrame.customImgObj)
+        : generatedFrameCache[selectedFrame.id];
+      if (overlayImg) {
+        ctx.drawImage(overlayImg, 0, 0, canvas.width, canvas.height);
+      }
+      if (capturedPhotos.length > 0 && currentSessionId) {
+        const now = new Date();
+        const compositeDataUrl = canvas.toDataURL('image/jpeg', 0.88);
+        const galleryRecord = {
+          sessionId: currentSessionId,
+          timestamp: now.getTime(),
+          timeString: now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' • ' + now.toLocaleDateString('id-ID'),
+          coupleName: activeEvent ? activeEvent.Nama_Pengantin : 'Rama & Shinta',
+          frameName: selectedFrame ? selectedFrame.name : 'Frame',
+          filterName: currentFilterObj ? currentFilterObj.name : 'Natural',
+          paperType: spec.paperType,
+          shortLabel: spec.shortLabel,
+          dataUrl: compositeDataUrl
+        };
+        savePhotoToGalleryStorage(galleryRecord);
+        syncPhotoSessionToDatabase(galleryRecord);
+      }
+    }
+    let lastUploadedSessionSignature = '';
+    function syncPhotoSessionToDatabase(galleryRecord) {
+      const isGasEnv = (typeof google !== 'undefined' && google.script && google.script.run);
+      if (!isGasEnv && !GAS_API_URL) return;
+      const signature = `${galleryRecord.sessionId}_${galleryRecord.frameName}_${galleryRecord.filterName}`;
+      if (lastUploadedSessionSignature === signature) return;
+      lastUploadedSessionSignature = signature;
+      callGasApi('uploadPhotoSession', {
+        sessionId: galleryRecord.sessionId,
+        eventId: activeEvent ? activeEvent.Event_ID : 'EVT-001',
+        folderId: activeEvent ? activeEvent.Drive_Folder_ID : 'LOCAL_ONLY',
+        frameName: galleryRecord.frameName,
+        filterName: galleryRecord.filterName,
+        imageDataUrl: galleryRecord.dataUrl,
+        printCount: 1
+      })
+        .then(res => {
+          if (res && res.success && res.downloadUrl) {
+            currentSessionUrl = res.downloadUrl;
+            const idx = photoGalleryItems.findIndex(g => g.sessionId === galleryRecord.sessionId);
+            if (idx !== -1) {
+              photoGalleryItems[idx].downloadUrl = res.downloadUrl;
+              photoGalleryItems[idx].fileId = res.fileId;
+            }
+          }
+        })
+        .catch(err => console.warn('Auto-upload gambar ke database gagal:', err));
+    }
+    function drawImageProp(ctx, img, x, y, w, h) {
+      const r = Math.max(w / img.width, h / img.height);
+      const cx = (img.width - w / r) * 0.5;
+      const cy = (img.height - h / r) * 0.5;
+      const cw = w / r;
+      const ch = h / r;
+      ctx.drawImage(img, cx, cy, cw, ch, x, y, w, h);
+    }
+    function updateInlineQrPreview() {
+      const shareData = `${window.location.href}#session=${currentSessionId}&couple=${encodeURIComponent(activeEvent ? activeEvent.Nama_Pengantin : 'Wedding')}`;
+      currentSessionUrl = shareData;
+      const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=${encodeURIComponent(shareData)}`;
+      const modalQr = document.getElementById('modalQrImg');
+      if (modalQr) modalQr.src = qrApiUrl;
+      const modalCode = document.getElementById('modalSessionCode');
+      if (modalCode) modalCode.innerText = currentSessionId;
+    }
+    function openScanBarcodeModal(e) {
+      if (e) e.stopPropagation();
+      if (capturedPhotos.length === 0) {
+        showToast('Silakan ambil foto terlebih dahulu sebelum Scan Barcode.', 'info');
+        return;
+      }
+      updateInlineQrPreview();
+      const modal = document.getElementById('qrModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      const canvas = document.getElementById('finalOutputCanvas');
+      const imageDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+      const isGasEnv = (typeof google !== 'undefined' && google.script && google.script.run);
+      if (isGasEnv || GAS_API_URL) {
+        document.getElementById('qrStatusText').innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i> Mengunggah ke Google Drive Acara...`;
+        callGasApi('uploadPhotoSession', {
+          sessionId: currentSessionId,
+          eventId: activeEvent ? activeEvent.Event_ID : 'EVT-001',
+          folderId: activeEvent ? activeEvent.Drive_Folder_ID : 'LOCAL_ONLY',
+          frameName: selectedFrame ? selectedFrame.name : 'Standard Frame',
+          filterName: currentFilterObj ? currentFilterObj.name : 'Natural',
+          imageDataUrl: imageDataUrl,
+          printCount: 1
+        })
+          .then(res => {
+            if (res && res.downloadUrl) {
+              currentSessionUrl = res.downloadUrl;
+              const qrApi = `https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=${encodeURIComponent(res.downloadUrl)}`;
+              document.getElementById('modalQrImg').src = qrApi;
+              document.getElementById('qrStatusText').innerHTML = `<i class="fa-solid fa-cloud-check mr-1"></i> Tersimpan di Google Drive & Spreadsheet! Silakan Scan QR.`;
+            } else if (res && res.error) {
+              document.getElementById('qrStatusText').innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-1 text-amber-400"></i> Tersimpan Lokal (${res.error})`;
+            }
+          })
+          .catch(err => {
+            document.getElementById('qrStatusText').innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-1 text-amber-400"></i> Gagal upload Drive: ${err.message || err}`;
+          });
+      }
+    }
+    function closeQrModal() {
+      const modal = document.getElementById('qrModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+    function downloadPhotoToDevice(e) {
+      if (e) e.stopPropagation();
+      if (capturedPhotos.length === 0) {
+        showToast('Ambil foto terlebih dahulu sebelum menyimpan.', 'info');
+        return;
+      }
+      renderFinalCompositeCanvas();
+      const canvas = document.getElementById('finalOutputCanvas');
+      const spec = getFrameDimensionAndSlots(selectedFrame);
+      const link = document.createElement('a');
+      const coupleSlug = (activeEvent ? activeEvent.Nama_Pengantin : 'Wedding').replace(/[^a-zA-Z0-9]/g, '_');
+      link.download = `Photobooth_${coupleSlug}_${spec.shortLabel.replace(/[^a-zA-Z0-9]/g, '')}_${currentSessionId}.jpg`;
+      link.href = canvas.toDataURL('image/jpeg', 0.96);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      showToast(`Foto (${spec.width}x${spec.height}px) berhasil disimpan!`, 'success');
+    }
+    function printFinalPhoto(e) {
+      if (e) e.stopPropagation();
+      if (capturedPhotos.length === 0) {
+        showToast('Ambil foto terlebih dahulu sebelum mencetak.', 'info');
+        return;
+      }
+      renderFinalCompositeCanvas();
+      const canvas = document.getElementById('finalOutputCanvas');
+      const spec = getFrameDimensionAndSlots(selectedFrame);
+      const printImg = document.getElementById('printableImage');
+      const printStyleEl = document.getElementById('dynamicPrintStyle');
+      if (spec.paperType === '4R_LANDSCAPE') {
+        printStyleEl.innerHTML = '@media print { @page { margin: 0; size: 6in 4in; } }';
+      } else {
+        printStyleEl.innerHTML = '@media print { @page { margin: 0; size: 4in 6in; } }';
+      }
+      let printDataUrl = '';
+      if (spec.paperType === 'STRIP_2X6') {
+        const doubleStripCanvas = document.createElement('canvas');
+        doubleStripCanvas.width = 1200;
+        doubleStripCanvas.height = 1800;
+        const dCtx = doubleStripCanvas.getContext('2d');
+        dCtx.fillStyle = '#ffffff';
+        dCtx.fillRect(0, 0, 1200, 1800);
+        dCtx.drawImage(canvas, 0, 0, 600, 1800);
+        dCtx.drawImage(canvas, 600, 0, 600, 1800);
+        printDataUrl = doubleStripCanvas.toDataURL('image/jpeg', 0.96);
+      } else {
+        printDataUrl = canvas.toDataURL('image/jpeg', 0.96);
+      }
+      if (activeEvent && activeEvent.Kuota_Kertas > 0) {
+        activeEvent.Kuota_Kertas--;
+        document.getElementById('statPaperQuota').innerHTML = `${activeEvent.Kuota_Kertas} <span class="text-xs font-normal text-slate-400">lbr</span>`;
+        renderAdminEventsTable();
+        if ((typeof google !== 'undefined' && google.script && google.script.run) || GAS_API_URL) {
+          callGasApi('updateEventPaperQuota', {
+            eventId: activeEvent.Event_ID,
+            newQuota: activeEvent.Kuota_Kertas
+          }).catch(err => console.warn('Gagal update kuota kertas:', err));
+        }
+      }
+      printImg.onload = () => window.print();
+      printImg.src = printDataUrl;
+    }
+    async function sharePhotoNative(e) {
+      if (e) e.stopPropagation();
+      if (capturedPhotos.length === 0) {
+        showToast('Ambil foto terlebih dahulu sebelum membagikan.', 'info');
+        return;
+      }
+      renderFinalCompositeCanvas();
+      const canvas = document.getElementById('finalOutputCanvas');
+      try {
+        const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.92));
+        const file = new File([blob], `Photobooth_${currentSessionId}.jpg`, { type: 'image/jpeg' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            title: `Foto Resepsi ${activeEvent.Nama_Pengantin}`,
+            text: `Momen indah di resepsi ${activeEvent.Nama_Pengantin} ✨`,
+            files: [file]
+          });
+          return;
+        }
+      } catch (err) {}
+      openScanBarcodeModal(e);
+    }
+    function finishAndResetBooth(e) {
+      if (e) e.stopPropagation();
+      capturedPhotos = [];
+      document.getElementById('mainPhotoPreviewLayer').classList.add('hidden');
+      const btnReopen = document.getElementById('btnReopenPreview');
+      if (btnReopen) btnReopen.classList.add('hidden');
+      renderCaptureThumbnailsPlaceholders(selectedFrame ? selectedFrame.shots : 3);
+      setBoothUIVisibility(false);
+    }
+    window.onload = async () => {
+      regenerateAllBuiltInFrames();
+      await loadSavedBrandLogoFromStorage();
+      await loadSavedCustomFramesFromStorage();
+      await loadSavedGalleryFromStorage();
+      selectFrameById(selectedFrame.id);
+      renderFilterButtonsWithPreview();
+      renderCaptureThumbnailsPlaceholders(selectedFrame.shots);
+      initFinanceModule();
+      renderAdminEventsTable();
+      syncDatabaseFromGoogleSheets();
+      initAutoCameraConnection();
+      setBoothUIVisibility(false);
+      adjustResponsiveViewportLayout();
+      window.addEventListener('resize', adjustResponsiveViewportLayout);
+      window.addEventListener('orientationchange', () => setTimeout(adjustResponsiveViewportLayout, 200));
+      window.addEventListener('keydown', (e) => {
+        if (e.altKey && (e.key === 'a' || e.key === 'A')) {
+          e.preventDefault();
+          const isAdminHidden = document.getElementById('adminView').classList.contains('hidden');
+          switchMode(isAdminHidden ? 'admin' : 'booth');
+        }
+      });
+    };
+    function syncDatabaseFromGoogleSheets() {
+      const dbBadge = document.getElementById('dbSyncStatusBadge');
+      const isGasEnv = (typeof google !== 'undefined' && google.script && google.script.run);
+      if (!isGasEnv && !GAS_API_URL) {
+        if (dbBadge) {
+          dbBadge.innerHTML = `<i class="fa-solid fa-hard-drive text-amber-400"></i> Penyimpanan Lokal`;
+        }
+        return;
+      }
+      if (dbBadge) {
+        dbBadge.innerHTML = `<i class="fa-solid fa-spinner fa-spin text-sky-400"></i> Menyinkronkan Sheets...`;
+      }
+      callGasApi('getInitialDatabaseData')
+        .then(res => {
+          if (!res || !res.success) {
+            if (dbBadge) {
+              dbBadge.className = 'text-xs bg-rose-500/15 text-rose-300 border border-rose-500/30 px-3 py-2 rounded-xl font-semibold hidden sm:inline-flex items-center gap-1.5';
+              dbBadge.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> Gagal Sync Sheets`;
+            }
+            return;
+          }
+          if (dbBadge) {
+            dbBadge.className = 'text-xs bg-sky-500/15 text-sky-300 border border-sky-500/30 px-3 py-2 rounded-xl font-semibold hidden sm:inline-flex items-center gap-1.5';
+            dbBadge.innerHTML = `<i class="fa-solid fa-cloud-check text-emerald-400"></i> Spreadsheet Terhubung`;
+          }
+          if (res.webAppUrl) {
+            directWebAppUrl = res.webAppUrl;
+            const directBtn = document.getElementById('openDirectGasUrlBtn');
+            if (directBtn) directBtn.href = directWebAppUrl;
+          }
+          // Muat logo permanen dari Google Drive / Spreadsheet jika tersedia
+          if (res.brandLogoUrl) {
+            applyBrandLogoDataUrl(res.brandLogoUrl);
+            saveBrandLogoToStorage(res.brandLogoUrl);
+          }
+          if (Array.isArray(res.events) && res.events.length > 0) {
+            appData.events = res.events;
+            activeEvent = appData.events[appData.events.length - 1];
+            document.getElementById('evNama').value = activeEvent.Nama_Pengantin;
+            document.getElementById('evTgl').value = activeEvent.Tgl_Acara;
+            document.getElementById('evLokasi').value = activeEvent.Lokasi;
+            document.getElementById('evKuota').value = activeEvent.Kuota_Kertas;
+            document.getElementById('activeEventBadge').innerHTML = `<i class="fa-solid fa-circle-dot mr-1 text-emerald-400"></i> Aktif: ${activeEvent.Nama_Pengantin}`;
+            document.getElementById('boothTitleCouple').innerText = activeEvent.Nama_Pengantin;
+            document.getElementById('boothDateLocation').innerText = `${activeEvent.Lokasi} • ${activeEvent.Tgl_Acara}`;
+            document.getElementById('statPaperQuota').innerHTML = `${activeEvent.Kuota_Kertas} <span class="text-xs font-normal text-slate-400">lbr</span>`;
+            regenerateAllBuiltInFrames();
+            renderFrameCatalogGrid();
+          }
+          if (Array.isArray(res.finance) && res.finance.length > 0) {
+            appData.finance = res.finance;
+          }
+          // Sinkronisasi gambar sesi foto dari Spreadsheet & Google Drive ke Galeri
+          if (Array.isArray(res.sessions) && res.sessions.length > 0) {
+            res.sessions.forEach(s => {
+              if (!photoGalleryItems.some(g => g.sessionId === s.sessionId) && (s.thumbnailUrl || s.downloadUrl)) {
+                photoGalleryItems.push({
+                  sessionId: s.sessionId,
+                  timestamp: Date.parse(s.timestamp) || Date.now(),
+                  timeString: s.timestamp,
+                  coupleName: activeEvent ? activeEvent.Nama_Pengantin : 'Wedding Session',
+                  frameName: s.frameName,
+                  filterName: s.filterName,
+                  paperType: '4R_PORTRAIT',
+                  shortLabel: 'Cloud Drive',
+                  dataUrl: s.thumbnailUrl || s.downloadUrl,
+                  downloadUrl: s.downloadUrl,
+                  fileId: s.fileId,
+                  isCloudOnly: true
+                });
+              }
+            });
+            updateGalleryBadgesUI();
+          }
+          // Sinkronisasi Custom Template PNG dari Google Drive
+          if (Array.isArray(res.templates) && res.templates.length > 0) {
+            res.templates.forEach(tpl => {
+              const localId = 'FRM-CLOUD-' + tpl.templateId;
+              if (!FRAME_CATALOG.some(f => f.id === localId) && tpl.imageUrl) {
+                const img = new Image();
+                img.crossOrigin = 'anonymous';
+                img.onload = () => {
+                  let parsedMeta = { shots: 3, blendMode: 'AUTO_CUTOUT' };
+                  try { parsedMeta = JSON.parse(tpl.slotCoordsJson || '{}'); } catch (e) {}
+                  const cloudFrame = {
+                    id: localId,
+                    name: tpl.namaFrame,
+                    shots: Number(parsedMeta.shots) || 3,
+                    paperType: tpl.layoutType || '4R_PORTRAIT',
+                    desc: `${tpl.layoutType || '4R'} • Cloud Drive`,
+                    isCustom: true,
+                    blendMode: parsedMeta.blendMode || 'AUTO_CUTOUT',
+                    rawCustomImgObj: img,
+                    processedOverlayImg: img,
+                    customImgObj: img
+                  };
+                  FRAME_CATALOG.unshift(cloudFrame);
+                  buildSmartCustomOverlay(cloudFrame);
+                  renderFrameCatalogGrid();
+                };
+                img.src = tpl.imageUrl;
+              }
+            });
+          }
+          renderAdminEventsTable();
+          populateFinanceEventSelectors();
+          renderFinanceAndProfitLoss();
+          showToast('Database & Media Gambar Google Sheets berhasil disinkronkan!', 'success');
+        })
+        .catch(err => {
+          if (dbBadge) {
+            dbBadge.className = 'text-xs bg-rose-500/15 text-rose-300 border border-rose-500/30 px-3 py-2 rounded-xl font-semibold hidden sm:inline-flex items-center gap-1.5';
+            dbBadge.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> Error Sheets`;
+          }
+          showToast('Gagal terhubung ke Spreadsheet: ' + (err.message || err), 'error');
+        });
+    }
+    async function initAutoCameraConnection() {
+      // Hanya memindai daftar perangkat tanpa memaksa popup izin saat halaman pertama kali dibuka
+      // agar tidak diblokir oleh kebijakan keamanan browser/iframe.
+      if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+        try {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          const hasLabel = devices.some(d => d.kind === 'videoinput' && d.label);
+          if (hasLabel) {
+            // Jika izin kamera sudah pernah diberikan sebelumnya, langsung aktifkan otomatis
+            await startCameraStream(false);
+          }
+        } catch (e) {}
+        if (navigator.mediaDevices.addEventListener) {
+          navigator.mediaDevices.addEventListener('devicechange', async () => {
+            await enumerateCameras();
+          });
+        }
+      }
+    }
+    function dismissLiveCameraWarning(e) {
+      if (e) e.stopPropagation();
+      const banner = document.getElementById('liveCameraWarningBanner');
+      if (banner) banner.classList.add('hidden');
+    }
+    async function retryCameraFromBanner(e) {
+      if (e) e.stopPropagation();
+      dismissLiveCameraWarning();
+      await startCameraStream(true);
+    }
+    function setCameraDiagnosticBanner(show, title = '', desc = '', showTopFrameBtn = false) {
+      const banner = document.getElementById('cameraDiagnosticBanner');
+      const titleEl = document.getElementById('cameraDiagnosticTitle');
+      const descEl = document.getElementById('cameraDiagnosticDesc');
+      const gasActionBox = document.getElementById('gasSandboxActionBox');
+      const directBtn = document.getElementById('openDirectGasUrlBtn');
+      const liveBanner = document.getElementById('liveCameraWarningBanner');
+      const liveTitle = document.getElementById('liveWarnTitle');
+      const liveDesc = document.getElementById('liveWarnDesc');
+      const liveBtn = document.getElementById('liveOpenFullTabBtn');
+      if (!show) {
+        if (banner) banner.classList.add('hidden');
+        if (gasActionBox) gasActionBox.classList.add('hidden');
+        if (liveBanner) liveBanner.classList.add('hidden');
+        return;
+      }
+      if (banner) {
+        if (titleEl) titleEl.innerText = title;
+        if (descEl) descEl.innerText = desc;
+        if (gasActionBox) {
+          if (showTopFrameBtn && window.self !== window.top) {
+            gasActionBox.classList.remove('hidden');
+            if (directBtn) directBtn.href = directWebAppUrl || window.location.href;
+          } else {
+            gasActionBox.classList.add('hidden');
+          }
+        }
+        banner.classList.remove('hidden');
+      }
+      if (liveBanner) {
+        if (liveTitle) liveTitle.innerText = title;
+        if (liveDesc) liveDesc.innerText = desc;
+        if (liveBtn) {
+          liveBtn.href = directWebAppUrl || window.location.href;
+          liveBtn.classList.toggle('hidden', !showTopFrameBtn);
+        }
+        liveBanner.classList.remove('hidden');
+      }
+    }
+    function handleNativeCameraCapture(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const totalNeeded = selectedFrame ? selectedFrame.shots : 3;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          if (capturedPhotos.length >= totalNeeded) capturedPhotos = [];
+          capturedPhotos.push(img);
+          event.target.value = '';
+          dismissLiveCameraWarning();
+          if (capturedPhotos.length < totalNeeded) {
+            showToast(`Pose #${capturedPhotos.length}/${totalNeeded} masuk! Ambil pose berikutnya atau buka Galeri.`, 'success');
+            renderCaptureThumbnailsPlaceholders(totalNeeded);
+          } else {
+            showResultScreen();
+          }
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+    function adjustResponsiveViewportLayout() {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const isPortraitScreen = vh > vw;
+      const video = document.getElementById('liveVideo');
+      const previewCanvas = document.getElementById('finalOutputCanvas');
+      if (previewCanvas) {
+        if (vw < 640) {
+          previewCanvas.style.maxHeight = isPortraitScreen ? '56dvh' : '64dvh';
+          previewCanvas.style.maxWidth = '72vw';
+        } else if (vw < 1024) {
+          previewCanvas.style.maxHeight = isPortraitScreen ? '64dvh' : '68dvh';
+          previewCanvas.style.maxWidth = '76vw';
+        } else {
+          previewCanvas.style.maxHeight = '68dvh';
+          previewCanvas.style.maxWidth = '78vw';
+        }
+      }
+      if (video) {
+        video.classList.toggle('object-cover', isCameraCoverMode);
+        video.classList.toggle('object-contain', !isCameraCoverMode);
+      }
+    }
+    function toggleCameraFitMode(e) {
+      if (e) e.stopPropagation();
+      isCameraCoverMode = !isCameraCoverMode;
+      const label = document.getElementById('cameraFitModeText');
+      if (label) label.innerText = isCameraCoverMode ? 'Layar Penuh' : 'Rasio Asli';
+      adjustResponsiveViewportLayout();
+      showToast(isCameraCoverMode ? 'Tampilan Kamera: Full Layar Penuh' : 'Tampilan Kamera: Rasio Sensor Asli (Fit)', 'info');
+    }
+    function updateCameraIndicatorStatus(isConnected, labelText = '') {
+      const dot = document.getElementById('cameraLiveIndicatorDot');
+      if (dot) {
+        dot.className = isConnected
+          ? 'w-2 h-2 rounded-full bg-emerald-400 animate-ping'
+          : 'w-2 h-2 rounded-full bg-rose-500';
+      }
+      const pDot = document.getElementById('pairingStatusDot');
+      if (pDot) {
+        pDot.className = isConnected
+          ? 'w-3 h-3 rounded-full bg-emerald-400 animate-pulse shrink-0'
+          : 'w-3 h-3 rounded-full bg-rose-500 shrink-0';
+      }
+      const pName = document.getElementById('pairingActiveCameraName');
+      if (pName) {
+        pName.innerText = isConnected ? (labelText || 'Kamera Aktif Terhubung') : 'Belum ada kamera aktif';
+      }
+    }
+    function openCameraPairingModal(e) {
+      if (e) e.stopPropagation();
+      closeRightDrawers();
+      const modal = document.getElementById('cameraPairingModal');
+      if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+      enumerateCameras();
+    }
+    function closeCameraPairingModal() {
+      const modal = document.getElementById('cameraPairingModal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+    async function scanAndRequestCameraPairing() {
+      showToast('Meminta izin akses & memindai kamera perangkat...', 'info');
+      const ok = await startCameraStream(true);
+      await enumerateCameras();
+      if (!ok) {
+        openCameraPairingModal();
+      }
+    }
+    async function pairQuickDeviceProfile(profile) {
+      const selectAdmin = document.getElementById('videoDeviceSelect');
+      const selectQuick = document.getElementById('quickCameraSelect');
+      const devices = await enumerateCameras();
+      if (profile === 'IPAD_BACK') {
+        preferredFacingMode = 'environment';
+        isManualMirrored = false;
+        if (selectAdmin) selectAdmin.value = '';
+        if (selectQuick) selectQuick.value = '';
+      } else if (profile === 'LAPTOP_FRONT') {
+        preferredFacingMode = 'user';
+        isManualMirrored = true;
+        if (selectAdmin) selectAdmin.value = '';
+        if (selectQuick) selectQuick.value = '';
+      } else if (profile === 'DSLR_CAPTURE') {
+        preferredFacingMode = 'environment';
+        isManualMirrored = false;
+        const dslrCam = devices.find(d => /eos|canon|nikon|sony|fuji|capture|cam link|usb video|obs|virtual/i.test(d.label));
+        if (dslrCam) {
+          if (selectAdmin) selectAdmin.value = dslrCam.deviceId;
+          if (selectQuick) selectQuick.value = dslrCam.deviceId;
+        }
+      }
+      const mirrorCb = document.getElementById('toggleMirrorCheckbox');
+      if (mirrorCb) mirrorCb.checked = isManualMirrored;
+      await startCameraStream(true);
+      await enumerateCameras();
+    }
+    function pairSpecificCameraById(deviceId) {
+      const selectAdmin = document.getElementById('videoDeviceSelect');
+      const selectQuick = document.getElementById('quickCameraSelect');
+      if (selectAdmin) selectAdmin.value = deviceId;
+      if (selectQuick) selectQuick.value = deviceId;
+      startCameraStream(true).then(() => enumerateCameras());
+    }
+    function toggleManualMirrorMode(checked) {
+      isManualMirrored = checked;
+      const video = document.getElementById('liveVideo');
+      if (video) video.classList.toggle('mirror-video', isManualMirrored);
+    }
+    async function enumerateCameras() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return [];
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const videoDevices = devices.filter(d => d.kind === 'videoinput');
+        const selectAdmin = document.getElementById('videoDeviceSelect');
+        const selectQuick = document.getElementById('quickCameraSelect');
+        const listContainer = document.getElementById('pairingDeviceListContainer');
+        const countBadge = document.getElementById('pairingCameraCountBadge');
+        if (countBadge) countBadge.innerText = `${videoDevices.length} Kamera`;
+        if (videoDevices.length === 0) {
+          const emptyHtml = `<option value="">Kamera tidak ditemukan</option>`;
+          if (selectAdmin) selectAdmin.innerHTML = emptyHtml;
+          if (selectQuick) selectQuick.innerHTML = emptyHtml;
+          if (listContainer) {
+            listContainer.innerHTML = `<div class="p-3 rounded-xl bg-rose-950/40 border border-rose-500/30 text-xs text-rose-300 text-center">Belum ada kamera terdeteksi. Pastikan kamera terpasang & klik <strong>Scan & Izin Kamera</strong>.</div>`;
+          }
+          return [];
+        }
+        const optionsHtml = `<option value="">Kamera Perangkat (Otomatis)</option>` +
+          videoDevices.map((d, i) => `<option value="${d.deviceId}">${d.label || 'Kamera Perangkat #' + (i + 1)}</option>`).join('');
+        if (selectAdmin) {
+          const currentVal = selectAdmin.value;
+          selectAdmin.innerHTML = optionsHtml;
+          if (currentVal && videoDevices.some(d => d.deviceId === currentVal)) {
+            selectAdmin.value = currentVal;
+          }
+          selectAdmin.onchange = () => {
+            if (selectQuick) selectQuick.value = selectAdmin.value;
+            startCameraStream(true);
+          };
+        }
+        if (selectQuick) {
+          const currentQuickVal = selectQuick.value;
+          selectQuick.innerHTML = optionsHtml;
+          if (currentQuickVal && videoDevices.some(d => d.deviceId === currentQuickVal)) {
+            selectQuick.value = currentQuickVal;
+          }
+        }
+        if (listContainer) {
+          const activeTrack = videoStream ? videoStream.getVideoTracks()[0] : null;
+          const activeId = activeTrack && activeTrack.getSettings ? activeTrack.getSettings().deviceId : '';
+          listContainer.innerHTML = videoDevices.map((d, idx) => {
+            const label = d.label || `Kamera Perangkat #${idx + 1}`;
+            const isCurrent = activeId && d.deviceId === activeId;
+            return `
+              <button type="button" onclick="pairSpecificCameraById('${d.deviceId}')" class="w-full p-2.5 rounded-xl border text-left flex items-center justify-between gap-2 transition ${isCurrent ? 'bg-emerald-500/20 border-emerald-400 text-white' : 'bg-slate-950 hover:bg-slate-800 border-slate-800 text-slate-300'}">
+                <div class="flex items-center gap-2 overflow-hidden">
+                  <i class="fa-solid fa-video text-xs ${isCurrent ? 'text-emerald-400' : 'text-slate-400'}"></i>
+                  <span class="text-xs font-bold truncate">${label}</span>
+                </div>
+                <span class="text-[10px] px-2 py-0.5 rounded-full font-extrabold shrink-0 ${isCurrent ? 'bg-emerald-400 text-slate-950' : 'bg-slate-800 text-amber-400'}">
+                  ${isCurrent ? 'Terhubung' : 'Hubungkan'}
+                </span>
+              </button>
+            `;
+          }).join('');
+        }
+        return videoDevices;
+      } catch (e) {
+        console.warn('Gagal memindai daftar kamera:', e);
+        return [];
+      }
+    }
+    function handleQuickCameraChange(deviceId, e) {
+      if (e) e.stopPropagation();
+      const selectAdmin = document.getElementById('videoDeviceSelect');
+      if (selectAdmin) selectAdmin.value = deviceId;
+      startCameraStream(true);
+    }
+    async function startCameraStream(showNotification = false) {
+      const video = document.getElementById('liveVideo');
+      const selectEl = document.getElementById('videoDeviceSelect');
+      const selectedDeviceId = selectEl ? selectEl.value : '';
+      if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+        updateCameraIndicatorStatus(false);
+        setCameraDiagnosticBanner(
+          true,
+          'Koneksi Harus Menggunakan HTTPS',
+          'Browser memblokir akses kamera pada halaman HTTP non-aman. Jalankan aplikasi melalui HTTPS atau localhost.'
+        );
+        if (showNotification) showToast('Akses kamera membutuhkan HTTPS atau localhost.', 'error');
+        return false;
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        updateCameraIndicatorStatus(false);
+        setCameraDiagnosticBanner(
+          true,
+          'API Kamera Tidak Tersedia di Mode Ini',
+          'Perangkat tidak mendukung WebRTC atau iframe preview membatasi fitur kamera. Buka file HTML ini langsung di Safari (iPad) / Chrome.'
+        );
+        if (showNotification) showToast('Kamera tidak tersedia atau dibatasi oleh lingkungan browser.', 'error');
+        return false;
+      }
+      if (videoStream) stopCameraStream();
+      const constraintCandidates = [];
+      if (selectedDeviceId) {
+        constraintCandidates.push({
+          video: { deviceId: { exact: selectedDeviceId }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false
+        });
+        constraintCandidates.push({
+          video: { deviceId: selectedDeviceId },
+          audio: false
+        });
+      }
+      constraintCandidates.push({
+        video: { facingMode: preferredFacingMode, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false
+      });
+      constraintCandidates.push({
+        video: { facingMode: preferredFacingMode },
+        audio: false
+      });
+      constraintCandidates.push({
+        video: true,
+        audio: false
+      });
+      let lastError = null;
+      for (const constraints of constraintCandidates) {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia(constraints);
+          videoStream = stream;
+          video.srcObject = stream;
+          video.muted = true;
+          video.setAttribute('playsinline', 'true');
+          video.classList.toggle('mirror-video', isManualMirrored);
+          await video.play().catch(() => {});
+          adjustResponsiveViewportLayout();
+          setCameraDiagnosticBanner(false);
+          const activeTrack = stream.getVideoTracks()[0];
+          const camLabel = (activeTrack && activeTrack.label) ? activeTrack.label : 'Kamera Perangkat';
+          updateCameraIndicatorStatus(true, camLabel);
+          await enumerateCameras();
+          const activeSettings = activeTrack ? activeTrack.getSettings() : {};
+          if (activeSettings.deviceId) {
+            const selectQuick = document.getElementById('quickCameraSelect');
+            if (selectQuick) selectQuick.value = activeSettings.deviceId;
+            if (selectEl) selectEl.value = activeSettings.deviceId;
+          }
+          if (showNotification) {
+            showToast(`Terhubung otomatis ke: ${camLabel}`, 'success');
+          }
+          return true;
+        } catch (err) {
+          lastError = err;
+        }
+      }
+      updateCameraIndicatorStatus(false);
+      const errName = lastError ? lastError.name : '';
+      const isInIframe = (window.self !== window.top);
+      if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError' || errName === 'SecurityError') {
+        setCameraDiagnosticBanner(
+          true,
+          isInIframe ? 'Akses Kamera Dibatasi oleh Iframe Apps Script' : 'Izin Kamera Ditolak / Diblokir Browser',
+          isInIframe
+            ? 'Google Apps Script membungkus Web App di dalam iframe sehingga kamera diblokir. Klik tombol "Buka Layar Penuh" di bawah agar kamera aktif.'
+            : 'Izinkan akses kamera di ikon gembok/pengaturan URL browser Anda, lalu klik tombol "Coba Lagi".',
+          isInIframe
+        );
+        if (showNotification) showToast('Izin kamera diblokir browser/iframe. Klik Buka Layar Penuh.', 'error');
+      } else if (errName === 'NotReadableError' || errName === 'TrackStartError') {
+        setCameraDiagnosticBanner(
+          true,
+          'Kamera Sedang Digunakan Aplikasi Lain',
+          'Tutup aplikasi lain (Zoom, OBS, Canon Utility, atau tab lain) yang sedang memakai kamera, lalu klik Scan & Izin Kamera.'
+        );
+        if (showNotification) showToast('Kamera sedang dipakai oleh aplikasi lain.', 'error');
+      } else {
+        setCameraDiagnosticBanner(
+          true,
+          'Kamera Perangkat Tidak Ditemukan',
+          'Pastikan webcam / kamera iPad / Capture Card DSLR terpasang dengan benar, lalu klik Scan & Izin Kamera.'
+        );
+        if (showNotification) showToast('Kamera tidak ditemukan di perangkat ini.', 'error');
+      }
+      return false;
+    }
+    function switchFrontBackCamera(e) {
+      if (e) e.stopPropagation();
+      preferredFacingMode = (preferredFacingMode === 'user') ? 'environment' : 'user';
+      isManualMirrored = (preferredFacingMode === 'user');
+      const mirrorCb = document.getElementById('toggleMirrorCheckbox');
+      if (mirrorCb) mirrorCb.checked = isManualMirrored;
+      const selectEl = document.getElementById('videoDeviceSelect');
+      if (selectEl) selectEl.value = '';
+      startCameraStream(true);
+      showToast(preferredFacingMode === 'user' ? 'Beralih ke Kamera Depan (Mirror)' : 'Beralih ke Kamera Belakang', 'info');
+    }
+    function stopCameraStream() {
+      if (videoStream) {
+        videoStream.getTracks().forEach(t => t.stop());
+        videoStream = null;
+      }
+    }
+    function switchMode(mode, e) {
+      if (e) e.stopPropagation();
+      const adminView = document.getElementById('adminView');
+      const boothView = document.getElementById('boothView');
+      if (mode === 'booth') {
+        adminView.classList.add('hidden');
+        boothView.classList.remove('hidden');
+        startCameraStream();
+        setBoothUIVisibility(false);
+      } else {
+        boothView.classList.add('hidden');
+        adminView.classList.remove('hidden');
+        if (uiAutoHideTimer) clearTimeout(uiAutoHideTimer);
+        stopCameraStream();
+        populateFinanceEventSelectors();
+        renderFinanceAndProfitLoss();
+      }
+    }
+    function handleSaveEvent() {
+      const nama = document.getElementById('evNama').value || 'Rama & Shinta';
+      const tgl = document.getElementById('evTgl').value || '2026-11-14';
+      const lokasi = document.getElementById('evLokasi').value || 'Grand Ballroom';
+      const kuota = Number(document.getElementById('evKuota').value) || 200;
+      activeEvent = {
+        Event_ID: 'EVT-' + Date.now().toString().slice(-4),
+        Nama_Pengantin: nama,
+        Tgl_Acara: tgl,
+        Lokasi: lokasi,
+        Kuota_Kertas: kuota,
+        Drive_Folder_ID: 'LOCAL_ONLY'
+      };
+      appData.events.unshift(activeEvent);
+      document.getElementById('activeEventBadge').innerHTML = `<i class="fa-solid fa-circle-dot mr-1 text-emerald-400"></i> Aktif: ${nama}`;
+      document.getElementById('boothTitleCouple').innerText = nama;
+      document.getElementById('boothDateLocation').innerText = `${lokasi} • ${tgl}`;
+      document.getElementById('statPaperQuota').innerHTML = `${kuota} <span class="text-xs font-normal text-slate-400">lbr</span>`;
+      regenerateAllBuiltInFrames();
+      renderFrameCatalogGrid();
+      renderAdminEventsTable();
+      populateFinanceEventSelectors();
+      renderFinanceAndProfitLoss();
+      if ((typeof google !== 'undefined' && google.script && google.script.run) || GAS_API_URL) {
+        callGasApi('saveOrUpdateEvent', activeEvent)
+          .then(res => {
+            if (res && res.success && res.event) {
+              activeEvent.Drive_Folder_ID = res.event.Drive_Folder_ID;
+              showToast('Acara tersimpan di Google Spreadsheet & Folder Drive dibuat!', 'success');
+            }
+          })
+          .catch(err => {
+            showToast('Gagal menyimpan acara ke Sheets: ' + (err.message || err), 'error');
+          });
+      } else {
+        showToast('Data acara & tampilan Screensaver diperbarui!', 'success');
+      }
+    }
+    function setFinanceInputType(type) {
+      currentFinanceInputType = type;
+      const btnClient = document.getElementById('tabBtnClient');
+      const btnMaterial = document.getElementById('tabBtnMaterial');
+      const btnOpex = document.getElementById('tabBtnOpex');
+      const rawBox = document.getElementById('rawMaterialCalcBox');
+      const catLabel = document.getElementById('finCategoryLabel');
+      const catSelect = document.getElementById('finCategory');
+      const submitBtn = document.getElementById('btnSubmitFinance');
+      const submitText = document.getElementById('btnSubmitFinanceText');
+      if (!catSelect) return;
+      btnClient.className = 'py-2 px-2 rounded-lg text-slate-400 hover:text-white transition text-center truncate';
+      btnMaterial.className = 'py-2 px-2 rounded-lg text-slate-400 hover:text-white transition text-center truncate';
+      btnOpex.className = 'py-2 px-2 rounded-lg text-slate-400 hover:text-white transition text-center truncate';
+      if (type === 'CLIENT_PAYMENT') {
+        btnClient.className = 'py-2 px-2 rounded-lg bg-emerald-500 text-slate-950 font-extrabold transition text-center truncate shadow';
+        rawBox.classList.add('hidden');
+        catLabel.innerText = 'Kategori Pembayaran Client (Pemasukan)';
+        submitBtn.className = 'w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-emerald-500/20 transition flex items-center justify-center gap-2';
+        submitText.innerText = 'Simpan Pembayaran Client (+ Kas Masuk)';
+      } else if (type === 'RAW_MATERIAL') {
+        btnMaterial.className = 'py-2 px-2 rounded-lg bg-amber-500 text-slate-950 font-extrabold transition text-center truncate shadow';
+        rawBox.classList.remove('hidden');
+        catLabel.innerText = 'Item Pembelian Bahan Baku (HPP)';
+        submitBtn.className = 'w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-amber-500/20 transition flex items-center justify-center gap-2';
+        submitText.innerText = 'Simpan Pembelian Bahan Baku (- HPP)';
+      } else {
+        btnOpex.className = 'py-2 px-2 rounded-lg bg-rose-500 text-white font-extrabold transition text-center truncate shadow';
+        rawBox.classList.add('hidden');
+        catLabel.innerText = 'Kategori Biaya Operasional';
+        submitBtn.className = 'w-full py-3 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-extrabold text-xs sm:text-sm shadow-lg shadow-rose-500/20 transition flex items-center justify-center gap-2';
+        submitText.innerText = 'Simpan Biaya Operasional (- OpEx)';
+      }
+      const list = FINANCE_CATEGORIES[type] || [];
+      catSelect.innerHTML = list.map(c => `<option value="${c}">${c}</option>`).join('');
+    }
+    function calculateMaterialTotal() {
+      const qty = Number(document.getElementById('matQty').value) || 0;
+      const price = Number(document.getElementById('matUnitPrice').value) || 0;
+      if (qty > 0 && price > 0) {
+        document.getElementById('finAmount').value = qty * price;
+      }
+    }
+    function handleAddFinanceTransaction() {
+      const date = document.getElementById('finDate').value || new Date().toISOString().slice(0, 10);
+      const eventId = document.getElementById('finEventSelect').value || (activeEvent ? activeEvent.Event_ID : 'EVT-001');
+      const category = document.getElementById('finCategory').value;
+      const amount = Number(document.getElementById('finAmount').value) || 0;
+      const method = document.getElementById('finPaymentMethod').value;
+      const notesInput = document.getElementById('finNotes').value.trim();
+      if (amount <= 0) {
+        showToast('Masukkan nominal transaksi lebih dari Rp 0', 'error');
+        return;
+      }
+      let finalNotes = notesInput;
+      if (currentFinanceInputType === 'RAW_MATERIAL') {
+        const qty = Number(document.getElementById('matQty').value) || 1;
+        const addStock = Number(document.getElementById('matAddPaperStock').value) || 0;
+        if (!finalNotes) finalNotes = `Pembelian ${qty} unit ${category}`;
+        if (addStock > 0 && activeEvent) {
+          activeEvent.Kuota_Kertas = (Number(activeEvent.Kuota_Kertas) || 0) + addStock;
+          document.getElementById('statPaperQuota').innerHTML = `${activeEvent.Kuota_Kertas} <span class="text-xs font-normal text-slate-400">lbr</span>`;
+          document.getElementById('evKuota').value = activeEvent.Kuota_Kertas;
+          renderAdminEventsTable();
+          finalNotes += ` (+${addStock} lbr kertas)`;
+        }
+      }
+      const newTrx = {
+        id: 'TRX-' + Date.now().toString().slice(-5),
+        date: date,
+        eventId: eventId,
+        type: currentFinanceInputType,
+        category: category,
+        amount: amount,
+        method: method,
+        notes: finalNotes || category
+      };
+      appData.finance.unshift(newTrx);
+      if ((typeof google !== 'undefined' && google.script && google.script.run) || GAS_API_URL) {
+        callGasApi('saveFinance', {
+          id: newTrx.id,
+          date: newTrx.date,
+          eventId: eventId,
+          type: currentFinanceInputType,
+          category: category,
+          amount: amount,
+          method: method,
+          notes: newTrx.notes,
+          addPaperStock: currentFinanceInputType === 'RAW_MATERIAL' ? (Number(document.getElementById('matAddPaperStock').value) || 0) : 0,
+          newTotalQuota: activeEvent ? activeEvent.Kuota_Kertas : 0
+        }).catch(err => console.warn('Gagal simpan transaksi ke Sheets:', err));
+      }
+      document.getElementById('finAmount').value = '';
+      document.getElementById('finNotes').value = '';
+      if (document.getElementById('matUnitPrice')) document.getElementById('matUnitPrice').value = '';
+      if (document.getElementById('matAddPaperStock')) document.getElementById('matAddPaperStock').value = '0';
+      renderFinanceAndProfitLoss();
+      showToast('Transaksi berhasil disimpan & Laporan Laba Rugi diperbarui!', 'success');
+    }
+    function deleteFinanceTransaction(trxId) {
+      appData.finance = appData.finance.filter(t => t.id !== trxId);
+      renderFinanceAndProfitLoss();
+      if ((typeof google !== 'undefined' && google.script && google.script.run) || GAS_API_URL) {
+        callGasApi('deleteFinanceRow', { trxId: trxId })
+          .catch(err => console.warn('Gagal hapus transaksi di Sheets:', err));
+      }
+      showToast('Transaksi dihapus dari laporan.', 'info');
+    }
+    function formatRupiah(num) {
+      const n = Number(num) || 0;
+      const prefix = n < 0 ? '- Rp ' : 'Rp ';
+      return prefix + Math.abs(n).toLocaleString('id-ID');
+    }
+    function initFinanceModule() {
+      const dateInput = document.getElementById('finDate');
+      if (dateInput) dateInput.value = new Date().toISOString().slice(0, 10);
+      populateFinanceEventSelectors();
+      setFinanceInputType('CLIENT_PAYMENT');
+      renderFinanceAndProfitLoss();
+    }
+    function populateFinanceEventSelectors() {
+      const finEvSelect = document.getElementById('finEventSelect');
+      const filterSelect = document.getElementById('profitLossFilterEvent');
+      if (finEvSelect) {
+        finEvSelect.innerHTML = appData.events.map(ev =>
+          `<option value="${ev.Event_ID}">${ev.Nama_Pengantin} (${ev.Tgl_Acara})</option>`
+        ).join('') + `<option value="GENERAL">Umum / Stok Studio</option>`;
+      }
+      if (filterSelect) {
+        const currentVal = filterSelect.value || 'ALL';
+        filterSelect.innerHTML = `<option value="ALL">Semua Proyek / Acara</option>` +
+          appData.events.map(ev => `<option value="${ev.Event_ID}">${ev.Nama_Pengantin}</option>`).join('') +
+          `<option value="GENERAL">Umum / Stok Studio</option>`;
+        filterSelect.value = currentVal;
+      }
+    }
+    function renderFinanceAndProfitLoss() {
+      const filterEl = document.getElementById('profitLossFilterEvent');
+      const filterVal = filterEl ? filterEl.value : 'ALL';
+      const filteredTrx = appData.finance.filter(t => filterVal === 'ALL' || t.eventId === filterVal);
+      let totalRevenue = 0;
+      let totalCOGS = 0;
+      let totalOpEx = 0;
+      filteredTrx.forEach(t => {
+        const amt = Number(t.amount) || 0;
+        if (t.type === 'CLIENT_PAYMENT') totalRevenue += amt;
+        else if (t.type === 'RAW_MATERIAL') totalCOGS += amt;
+        else if (t.type === 'OPERATIONAL') totalOpEx += amt;
+      });
+      const grossProfit = totalRevenue - totalCOGS;
+      const netProfit = grossProfit - totalOpEx;
+      const totalExpense = totalCOGS + totalOpEx;
+      const netMargin = totalRevenue > 0 ? ((netProfit / totalRevenue) * 100).toFixed(1) : '0.0';
+      const cogsRatio = totalRevenue > 0 ? ((totalCOGS / totalRevenue) * 100).toFixed(1) : '0.0';
+      const roiRatio = totalExpense > 0 ? ((netProfit / totalExpense) * 100).toFixed(1) : '0.0';
+      if (document.getElementById('statTotalRevenue')) document.getElementById('statTotalRevenue').innerText = formatRupiah(totalRevenue);
+      if (document.getElementById('statTotalCOGS')) document.getElementById('statTotalCOGS').innerText = formatRupiah(totalCOGS);
+      if (document.getElementById('statTotalOpEx')) document.getElementById('statTotalOpEx').innerText = formatRupiah(totalOpEx);
+      if (document.getElementById('statNetIncome')) {
+        const netEl = document.getElementById('statNetIncome');
+        netEl.innerText = formatRupiah(netProfit);
+        netEl.className = `text-xl sm:text-2xl font-extrabold mt-1.5 ${netProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+      }
+      if (document.getElementById('statNetMarginBadge')) {
+        document.getElementById('statNetMarginBadge').innerText = `Margin Bersih: ${netMargin}%`;
+      }
+      if (document.getElementById('plRevenue')) document.getElementById('plRevenue').innerText = formatRupiah(totalRevenue);
+      if (document.getElementById('plCOGS')) document.getElementById('plCOGS').innerText = '- ' + formatRupiah(totalCOGS);
+      if (document.getElementById('plGrossProfit')) document.getElementById('plGrossProfit').innerText = formatRupiah(grossProfit);
+      if (document.getElementById('plOpEx')) document.getElementById('plOpEx').innerText = '- ' + formatRupiah(totalOpEx);
+      if (document.getElementById('plNetProfit')) {
+        const plNet = document.getElementById('plNetProfit');
+        plNet.innerText = formatRupiah(netProfit);
+        plNet.className = netProfit >= 0 ? 'text-emerald-400' : 'text-rose-400';
+      }
+      if (document.getElementById('plMarginRatio')) document.getElementById('plMarginRatio').innerText = `${netMargin}%`;
+      if (document.getElementById('plCogsRatio')) document.getElementById('plCogsRatio').innerText = `${cogsRatio}%`;
+      if (document.getElementById('plRoiRatio')) document.getElementById('plRoiRatio').innerText = `${roiRatio}%`;
+      if (document.getElementById('finCountLabel')) document.getElementById('finCountLabel').innerText = `${filteredTrx.length} Transaksi`;
+      const tbody = document.getElementById('tableFinanceBody');
+      if (!tbody) return;
+      const typeBadges = {
+        'CLIENT_PAYMENT': '<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold text-[10px]">Pembayaran Client</span>',
+        'RAW_MATERIAL': '<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 font-bold text-[10px]">Bahan Baku (HPP)</span>',
+        'OPERATIONAL': '<span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-400 font-bold text-[10px]">Operasional</span>'
+      };
+      tbody.innerHTML = filteredTrx.map(t => {
+        const isIncome = t.type === 'CLIENT_PAYMENT';
+        return `
+          <tr class="hover:bg-slate-800/50 transition">
+            <td class="py-2.5 px-3 text-slate-400 whitespace-nowrap">${t.date}</td>
+            <td class="py-2.5 px-3">
+              <div>${typeBadges[t.type] || ''}</div>
+              <div class="font-bold text-white mt-0.5">${t.category}</div>
+            </td>
+            <td class="py-2.5 px-3">
+              <div class="text-slate-300">${t.notes}</div>
+              <div class="text-[10px] text-slate-500">${t.method}</div>
+            </td>
+            <td class="py-2.5 px-3 text-right font-extrabold whitespace-nowrap ${isIncome ? 'text-emerald-400' : 'text-rose-400'}">
+              ${isIncome ? '+' : '-'} ${formatRupiah(t.amount)}
+            </td>
+            <td class="py-2.5 px-2 text-center">
+              <button onclick="deleteFinanceTransaction('${t.id}')" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 transition" title="Hapus Transaksi">
+                <i class="fa-solid fa-trash-can text-[11px]"></i>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+    function exportProfitLossCSV() {
+      const rows = [
+        ['ID Transaksi', 'Tanggal', 'ID Event', 'Jenis', 'Kategori', 'Metode', 'Nominal (Rp)', 'Catatan']
+      ];
+      appData.finance.forEach(t => {
+        rows.push([
+          t.id,
+          t.date,
+          t.eventId,
+          t.type,
+          `"${t.category}"`,
+          `"${t.method}"`,
+          t.type === 'CLIENT_PAYMENT' ? t.amount : -t.amount,
+          `"${(t.notes || '').replace(/"/g, '""')}"`
+        ]);
+      });
+      const csvContent = 'data:text/csv;charset=utf-8,' + rows.map(r => r.join(',')).join('\n');
+      const encodedUri = encodeURI(csvContent);
+      const link = document.createElement('a');
+      link.setAttribute('href', encodedUri);
+      link.setAttribute('download', `Laporan_Laba_Rugi_Photobooth_${new Date().toISOString().slice(0, 10)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      showToast('Laporan Laba Rugi (CSV) berhasil diunduh!', 'success');
+    }
+    function handleBrandLogoUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        const dataUrl = ev.target.result;
+        applyBrandLogoDataUrl(dataUrl);
+        await saveBrandLogoToStorage(dataUrl);
+        if ((typeof google !== 'undefined' && google.script && google.script.run) || GAS_API_URL) {
+          callGasApi('saveMediaAsset', {
+            assetType: 'BRAND_LOGO',
+            eventId: activeEvent ? activeEvent.Event_ID : 'GLOBAL',
+            fileName: file.name,
+            imageDataUrl: dataUrl
+          }).catch(err => console.warn('Gagal simpan logo ke Sheets:', err));
+        }
+        showToast('Logo brand berhasil dipasang & disimpan ke database!', 'success');
+      };
+      reader.readAsDataURL(file);
+    }
+    function renderAdminEventsTable() {
+      const statEv = document.getElementById('statTotalEvents');
+      if (statEv) statEv.innerText = appData.events.length;
+      const tbody = document.getElementById('tableEventsBody');
+      if (!tbody) return;
+      tbody.innerHTML = appData.events.map(ev => `
+        <tr class="border-b border-slate-800/60">
+          <td class="py-2.5 font-bold text-white">${ev.Nama_Pengantin}</td>
+          <td class="py-2.5 text-slate-400">${ev.Tgl_Acara} • ${ev.Lokasi}</td>
+          <td class="py-2.5 text-sky-400 font-bold">${ev.Kuota_Kertas} lbr</td>
+          <td class="py-2.5"><span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 text-[10px] font-bold">Aktif</span></td>
+        </tr>
+      `).join('');
+    }
+    async function connectThermalPrinter() {
+      if (!navigator.bluetooth) {
+        showToast('Gunakan Google Chrome / Bluefy (iPad) untuk koneksi Bluetooth Printer.', 'error');
+        return;
+      }
+      try {
+        const device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true });
+        document.getElementById('btnConnectBt').innerHTML = `<i class="fa-solid fa-check mr-1"></i> ${device.name || 'Terhubung'}`;
+        showToast('Printer Thermal Bluetooth terhubung!', 'success');
+      } catch (e) {
+        showToast('Pencarian Bluetooth dibatalkan.', 'info');
+      }
+    }
+    function testWifiPrinter() {
+      const printImg = document.getElementById('printableImage');
+      const canvas = document.getElementById('finalOutputCanvas');
+      if (canvas && capturedPhotos.length > 0) {
+        printImg.src = canvas.toDataURL('image/jpeg', 0.92);
+      } else {
+        const testCanvas = document.createElement('canvas');
+        testCanvas.width = 600;
+        testCanvas.height = 900;
+        const tCtx = testCanvas.getContext('2d');
+        tCtx.fillStyle = '#ffffff';
+        tCtx.fillRect(0, 0, 600, 900);
+        tCtx.fillStyle = '#0f172a';
+        tCtx.font = 'bold 36px sans-serif';
+        tCtx.textAlign = 'center';
+        tCtx.fillText('LuminaBooth Pro', 300, 400);
+        tCtx.font = '20px sans-serif';
+        tCtx.fillText('Test Print Wi-Fi / AirPrint OK', 300, 450);
+        printImg.src = testCanvas.toDataURL('image/jpeg', 0.9);
+      }
+      printImg.onload = () => window.print();
+      showToast('Membuka dialog Printer Wi-Fi / AirPrint perangkat...', 'info');
+    }
+  </script>
+</body>
+</html>
